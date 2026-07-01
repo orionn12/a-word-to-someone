@@ -14,15 +14,22 @@ word expires after three minutes.
 - Five-word rolling stream
 - Three-minute automatic deletion
 - External `http` and `https` links are rejected
+- Link-like domains, email addresses, IP addresses, local hosts, file paths,
+  executable/document file names, credentials, personal identifiers, commands,
+  and injection-like text are rejected by the server
 - Displayed words are not selectable, clickable, or copyable in the UI
+- Enter sends the current word; Shift+Enter keeps a line break
 - Voice input through the browser Speech Recognition API when available
-- Received words can be read aloud through browser speech synthesis
+- Received words can be read aloud through browser speech synthesis, with an
+  on/off toggle
 - Localized startup notice based on browser language
-- Browser-side translation hook using the experimental Translator API when available
+- Browser-side automatic translation to the receiver's browser language using
+  experimental translation and language detection APIs when available
 
 Translation support depends on the user's browser. If the browser does not expose
 `window.Translator`, the app shows the original text and marks translation as
-unavailable.
+unavailable. If language detection is unavailable, the app uses a small local
+heuristic before attempting translation.
 
 Voice input and playback also depend on browser support and user permissions.
 

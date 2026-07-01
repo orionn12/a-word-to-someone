@@ -45,6 +45,13 @@ type TranslatorCtor = {
   }) => Promise<{ translate: (text: string) => Promise<string> }>
 }
 
+type LanguageDetectorCtor = {
+  availability?: () => Promise<'readily' | 'after-download' | 'no'>
+  create: () => Promise<{
+    detect: (text: string) => Promise<Array<{ detectedLanguage: string; confidence: number }>>
+  }>
+}
+
 type SpeechRecognitionResultLike = {
   isFinal: boolean
   0: { transcript: string }
@@ -74,12 +81,39 @@ type SpeechRecognitionConstructor = new () => SpeechRecognitionLike
 declare global {
   interface Window {
     Translator?: TranslatorCtor
+    LanguageDetector?: LanguageDetectorCtor
     SpeechRecognition?: SpeechRecognitionConstructor
     webkitSpeechRecognition?: SpeechRecognitionConstructor
   }
 }
 
-const EXTERNAL_LINK_PATTERN = /\b(?:https?:\/\/|www\.)/i
+const SAFETY_RULES = [
+  {
+    message: 'Links and link-like text cannot be sent.',
+    pattern:
+      /\b(?:https?|ftps?|file|data|blob|javascript|vbscript|chrome|edge|about|ws|wss|magnet|ipfs|smb|ssh|git):|www\.|(?:[a-z0-9-]+\.)+(?:com|net|org|jp|co|io|ai|app|dev|site|xyz|info|biz|gov|edu|tv|me|ly|gg|to|ru|cn|uk|us|de|fr|kr|sg|au|ca|br|in|id|th|vn|ph|tw|hk)\b/i,
+  },
+  {
+    message: 'Email addresses, IP addresses, and local hosts cannot be sent.',
+    pattern:
+      /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b|\b(?:\d{1,3}\.){3}\d{1,3}\b|\blocalhost\b|\b127\.0\.0\.1\b|\b0\.0\.0\.0\b|\[[0-9a-f:]{3,}\]/i,
+  },
+  {
+    message: 'File names, file paths, and executable file references cannot be sent.',
+    pattern:
+      /(?:[a-z]:\\|\\\\|~\/|\/(?:etc|home|users?|var|tmp|root|private|mnt|volumes)\/|\.{1,2}[\\/]|[\\/][\w .-]+[\\/]|[\w -]+\.(?:exe|dll|bat|cmd|ps1|sh|bash|zsh|msi|apk|ipa|dmg|pkg|zip|rar|7z|tar|gz|pdf|docx?|xlsx?|pptx?|sqlite|db|pem|key|p12|pfx|env|ini|conf|config|json|yaml|yml|log)\b)/i,
+  },
+  {
+    message: 'Secrets, credentials, keys, and personal identifiers cannot be sent.',
+    pattern:
+      /\b(?:password|passwd|passcode|pin|otp|mfa|2fa|api[_-]?key|access[_-]?key|secret|token|bearer|jwt|oauth|cookie|session[_-]?id|private[_-]?key|ssh[_-]?key|recovery[_-]?code|seed[_-]?phrase|mnemonic|credit[_-]?card|card[_-]?number|cvv|cvc|iban|swift|routing[_-]?number|ssn|social[_-]?security|my[_-]?number|passport|driver'?s?[_-]?license)\b|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----/i,
+  },
+  {
+    message: 'Code, commands, and injection-like text cannot be sent.',
+    pattern:
+      /<\s*\/?\s*(?:script|iframe|object|embed|link|meta|img|svg|form|input|style)\b|on\w+\s*=|\b(?:eval|Function|setTimeout|setInterval|fetch|XMLHttpRequest|document\.cookie|localStorage|sessionStorage)\s*\(|\b(?:curl|wget|powershell|pwsh|cmd\.exe|bash|sh|python|perl|ruby|node|npm|npx|ssh|scp|sudo|chmod|chown|rm\s+-rf|del\s+\/|format\s+[a-z]:|reg\s+add|DROP\s+TABLE|UNION\s+SELECT|INSERT\s+INTO|DELETE\s+FROM)\b/i,
+  },
+]
 
 const disclaimerCopy: Record<string, { title: string; body: string; accept: string }> = {
   ja: {
@@ -147,8 +181,8 @@ function wsUrl() {
   return `${protocol}//${host}/ws`
 }
 
-function containsExternalLink(value: string) {
-  return EXTERNAL_LINK_PATTERN.test(value)
+function getSafetyBlock(value: string) {
+  return SAFETY_RULES.find((rule) => rule.pattern.test(value))
 }
 
 function getSpeechRecognition() {
@@ -163,12 +197,38 @@ function toSpeechLocale(language: string) {
   return 'en-US'
 }
 
+function inferLanguage(text: string) {
+  if (/[\uac00-\ud7af]/.test(text)) return 'ko'
+  if (/[\u3040-\u30ff]/.test(text)) return 'ja'
+  if (/[\u3400-\u9fff]/.test(text)) return 'zh'
+  if (/[áéíóúüñ¿¡]/i.test(text)) return 'es'
+  return 'en'
+}
+
+async function detectLanguage(text: string) {
+  if (!window.LanguageDetector) {
+    return inferLanguage(text)
+  }
+
+  try {
+    const availability = await window.LanguageDetector.availability?.()
+    if (availability === 'no') {
+      return inferLanguage(text)
+    }
+    const detector = await window.LanguageDetector.create()
+    const results = await detector.detect(text)
+    return normalizeLanguage(results[0]?.detectedLanguage || inferLanguage(text))
+  } catch {
+    return inferLanguage(text)
+  }
+}
+
 async function translateText(
   text: string,
   sourceLanguage: string,
   targetLanguage: string,
 ): Promise<{ text: string; status: TranslationStatus }> {
-  if (!targetLanguage || targetLanguage === 'auto' || sourceLanguage === targetLanguage) {
+  if (!targetLanguage || targetLanguage === 'auto') {
     return { text, status: 'idle' }
   }
 
@@ -177,7 +237,10 @@ async function translateText(
   }
 
   try {
-    const source = sourceLanguage === 'auto' ? 'en' : sourceLanguage
+    const source = sourceLanguage === 'auto' ? await detectLanguage(text) : sourceLanguage
+    if (source === targetLanguage) {
+      return { text, status: 'idle' }
+    }
     const options = { sourceLanguage: source, targetLanguage }
     const availability = await window.Translator.availability?.(options)
     if (availability === 'no') {
@@ -199,8 +262,7 @@ function App() {
   const [connected, setConnected] = useState(false)
   const [error, setError] = useState('')
   const [accepted, setAccepted] = useState(() => localStorage.getItem('wordbridge.accepted') === 'yes')
-  const [targetLanguage, setTargetLanguage] = useState(getBrowserLanguage)
-  const [sourceLanguage, setSourceLanguage] = useState('auto')
+  const [targetLanguage] = useState(getBrowserLanguage)
   const [serverNow, setServerNow] = useState(Date.now())
   const [listening, setListening] = useState(false)
   const [voicePlayback, setVoicePlayback] = useState(true)
@@ -212,7 +274,7 @@ function App() {
   const region = getRegion()
   const speechRecognitionAvailable = Boolean(getSpeechRecognition())
   const speechSynthesisAvailable = 'speechSynthesis' in window
-  const inputHasExternalLink = containsExternalLink(text)
+  const safetyBlock = getSafetyBlock(text)
 
   useEffect(() => {
     const socket = new WebSocket(wsUrl())
@@ -307,9 +369,10 @@ function App() {
 
   function updateText(value: string) {
     setText(value)
-    if (containsExternalLink(value)) {
-      setError('External links cannot be sent.')
-    } else if (error === 'External links cannot be sent.') {
+    const block = getSafetyBlock(value)
+    if (block) {
+      setError(block.message)
+    } else if (SAFETY_RULES.some((rule) => rule.message === error)) {
       setError('')
     }
   }
@@ -330,7 +393,7 @@ function App() {
     if (!Recognition) return
 
     const recognition = new Recognition()
-    recognition.lang = sourceLanguage === 'auto' ? navigator.language || 'en-US' : toSpeechLocale(sourceLanguage)
+    recognition.lang = navigator.language || 'en-US'
     recognition.interimResults = true
     recognition.continuous = true
     recognition.onresult = (event) => {
@@ -350,21 +413,30 @@ function App() {
     setListening(true)
   }
 
-  function submit(event: FormEvent) {
-    event.preventDefault()
+  function sendCurrentWord() {
     const cleanText = text.trim()
-    if (!cleanText || inputHasExternalLink || socketRef.current?.readyState !== WebSocket.OPEN) return
+    const block = getSafetyBlock(cleanText)
+    if (block) {
+      setError(block.message)
+      return
+    }
+    if (!cleanText || socketRef.current?.readyState !== WebSocket.OPEN) return
     socketRef.current.send(
       JSON.stringify({
         type: 'post',
         text: cleanText,
-        sourceLanguage,
+        sourceLanguage: 'auto',
         targetLanguage,
         country: region,
       }),
     )
     setText('')
     setError('')
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    sendCurrentWord()
   }
 
   return (
@@ -444,6 +516,12 @@ function App() {
             placeholder="Send a word to the room..."
             rows={1}
             onChange={(event) => updateText(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault()
+                sendCurrentWord()
+              }
+            }}
           />
           <button
             className={listening ? 'icon-button active' : 'icon-button'}
@@ -455,40 +533,21 @@ function App() {
             Mic
           </button>
           <button
-            className={voicePlayback ? 'icon-button active' : 'icon-button'}
+            className={voicePlayback ? 'read-toggle active' : 'read-toggle'}
             type="button"
             disabled={!speechSynthesisAvailable}
             onClick={() => setVoicePlayback((value) => !value)}
             title={speechSynthesisAvailable ? 'Read received words aloud' : 'Speech playback is not supported'}
           >
-            Voice
+            {voicePlayback ? 'Read On' : 'Read Off'}
           </button>
-          <button className="send-button" type="submit" disabled={!connected || !text.trim() || inputHasExternalLink}>
+          <button className="send-button" type="submit" disabled={!connected || !text.trim() || Boolean(safetyBlock)}>
             Send
           </button>
         </div>
         <div className="composer-footer">
-          <label>
-            From
-            <select value={sourceLanguage} onChange={(event) => setSourceLanguage(event.target.value)}>
-              <option value="auto">Auto</option>
-              <option value="en">English</option>
-              <option value="ja">Japanese</option>
-              <option value="ko">Korean</option>
-              <option value="zh">Chinese</option>
-              <option value="es">Spanish</option>
-            </select>
-          </label>
-          <label>
-            Read in
-            <select value={targetLanguage} onChange={(event) => setTargetLanguage(event.target.value)}>
-              <option value="en">English</option>
-              <option value="ja">Japanese</option>
-              <option value="ko">Korean</option>
-              <option value="zh">Chinese</option>
-              <option value="es">Spanish</option>
-            </select>
-          </label>
+          <span>Auto translate to {targetLanguage.toUpperCase()}</span>
+          <span>Enter to send</span>
           <span>{remainingCharacters} left</span>
           {error && <span className="error">{error}</span>}
         </div>

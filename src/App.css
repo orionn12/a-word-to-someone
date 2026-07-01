@@ -156,14 +156,13 @@ textarea::placeholder {
   color: #a4a49c;
 }
 
-button,
-select {
+button {
   font: inherit;
 }
 
 .icon-button,
+.read-toggle,
 .send-button {
-  min-width: 54px;
   min-height: 48px;
   border: 0;
   border-radius: 999px;
@@ -173,17 +172,27 @@ select {
 }
 
 .icon-button {
+  min-width: 54px;
   padding: 0 14px;
   color: #f7f7f2;
   background: #343434;
 }
 
-.icon-button.active {
+.icon-button.active,
+.read-toggle.active {
   color: #101010;
   background: #f7f7f2;
 }
 
+.read-toggle {
+  min-width: 86px;
+  padding: 0 16px;
+  color: #f7f7f2;
+  background: #343434;
+}
+
 .send-button {
+  min-width: 54px;
   padding: 0 18px;
   color: #101010;
   background: #f7f7f2;
@@ -195,7 +204,6 @@ button:disabled {
 }
 
 button:focus-visible,
-select:focus-visible,
 textarea:focus-visible {
   outline: 3px solid rgba(255, 255, 255, 0.22);
   outline-offset: 2px;
@@ -210,21 +218,6 @@ textarea:focus-visible {
   margin-top: 10px;
   color: #85857f;
   font-size: 12px;
-}
-
-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-select {
-  height: 30px;
-  border: 1px solid #333;
-  border-radius: 999px;
-  color: #e9e9e4;
-  background: #171717;
-  padding: 0 10px;
 }
 
 .error {
@@ -299,6 +292,7 @@ select {
   }
 
   .icon-button,
+  .read-toggle,
   .send-button {
     min-width: 48px;
     min-height: 42px;
