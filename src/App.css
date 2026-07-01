@@ -14,6 +14,12 @@
   padding: 22px clamp(18px, 4vw, 54px);
 }
 
+.top-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
 .brand {
   margin: 0;
   color: #f7f7f2;
@@ -35,6 +41,29 @@
   justify-content: flex-end;
   color: #aaa9a4;
   font-size: 14px;
+}
+
+.top-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.top-icon {
+  width: 42px;
+  height: 42px;
+  border: 1px solid #303030;
+  border-radius: 999px;
+  color: #f7f7f2;
+  background: #181818;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.top-icon.active {
+  color: #101010;
+  background: #f7f7f2;
 }
 
 .dot {
@@ -127,7 +156,7 @@
 
 .composer-main {
   display: grid;
-  grid-template-columns: 1fr auto auto auto;
+  grid-template-columns: 1fr auto auto;
   align-items: center;
   gap: 8px;
   min-height: 72px;
@@ -141,10 +170,11 @@
 textarea {
   width: 100%;
   min-height: 34px;
-  max-height: 120px;
+  max-height: 132px;
   border: 0;
   outline: 0;
   resize: none;
+  overflow-y: auto;
   color: #f7f7f2;
   background: transparent;
   font: inherit;
@@ -161,7 +191,6 @@ button {
 }
 
 .icon-button,
-.read-toggle,
 .send-button {
   min-height: 48px;
   border: 0;
@@ -178,17 +207,9 @@ button {
   background: #343434;
 }
 
-.icon-button.active,
-.read-toggle.active {
+.icon-button.active {
   color: #101010;
   background: #f7f7f2;
-}
-
-.read-toggle {
-  min-width: 86px;
-  padding: 0 16px;
-  color: #f7f7f2;
-  background: #343434;
 }
 
 .send-button {
@@ -278,6 +299,11 @@ textarea:focus-visible {
     flex-direction: column;
   }
 
+  .top-right {
+    width: 100%;
+    justify-content: space-between;
+  }
+
   .live-status {
     justify-content: flex-start;
   }
@@ -292,7 +318,6 @@ textarea:focus-visible {
   }
 
   .icon-button,
-  .read-toggle,
   .send-button {
     min-width: 48px;
     min-height: 42px;

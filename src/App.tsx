@@ -265,8 +265,10 @@ function App() {
   const [targetLanguage] = useState(getBrowserLanguage)
   const [serverNow, setServerNow] = useState(Date.now())
   const [listening, setListening] = useState(false)
-  const [voicePlayback, setVoicePlayback] = useState(true)
+  const [translationEnabled, setTranslationEnabled] = useState(true)
+  const [voicePlayback, setVoicePlayback] = useState(false)
   const socketRef = useRef<WebSocket | null>(null)
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null)
   const spokenIdsRef = useRef(new Set<string>())
 
@@ -309,6 +311,17 @@ function App() {
   useEffect(() => {
     let cancelled = false
     async function runTranslations() {
+      if (!translationEnabled) {
+        setDisplayWords(
+          words.map((word) => ({
+            ...word,
+            displayText: word.text,
+            translationStatus: 'idle',
+          })),
+        )
+        return
+      }
+
       const translated = await Promise.all(
         words.map(async (word) => {
           const result = await translateText(word.text, word.sourceLanguage, targetLanguage)
@@ -327,7 +340,7 @@ function App() {
     return () => {
       cancelled = true
     }
-  }, [targetLanguage, words])
+  }, [targetLanguage, translationEnabled, words])
 
   useEffect(() => {
     if (!voicePlayback || !speechSynthesisAvailable) return
@@ -353,6 +366,13 @@ function App() {
     const timer = window.setInterval(() => setServerNow(Date.now()), 1000)
     return () => window.clearInterval(timer)
   }, [])
+
+  useEffect(() => {
+    const textarea = textareaRef.current
+    if (!textarea) return
+    textarea.style.height = '0px'
+    textarea.style.height = `${Math.min(textarea.scrollHeight, 132)}px`
+  }, [text])
 
   const remainingCharacters = 220 - text.length
   const hasWords = displayWords.length > 0
@@ -476,9 +496,32 @@ function App() {
           <p className="brand">WordBridge</p>
           <p className="tagline">Words Connecting the World</p>
         </div>
-        <div className="live-status" aria-live="polite">
-          <span className={connected ? 'dot online' : 'dot'} />
-          {statusText}
+        <div className="top-right">
+          <div className="live-status" aria-live="polite">
+            <span className={connected ? 'dot online' : 'dot'} />
+            {statusText}
+          </div>
+          <div className="top-actions" aria-label="WordBridge controls">
+            <button
+              className={translationEnabled ? 'top-icon active' : 'top-icon'}
+              type="button"
+              onClick={() => setTranslationEnabled((value) => !value)}
+              title={translationEnabled ? 'Automatic translation on' : 'Automatic translation off'}
+              aria-pressed={translationEnabled}
+            >
+              Aa
+            </button>
+            <button
+              className={voicePlayback ? 'top-icon active' : 'top-icon'}
+              type="button"
+              disabled={!speechSynthesisAvailable}
+              onClick={() => setVoicePlayback((value) => !value)}
+              title={voicePlayback ? 'Automatic voice playback on' : 'Automatic voice playback off'}
+              aria-pressed={voicePlayback}
+            >
+              )))
+            </button>
+          </div>
         </div>
       </header>
 
@@ -510,6 +553,7 @@ function App() {
       <form className="composer" onSubmit={submit} aria-label="Send a word">
         <div className="composer-main">
           <textarea
+            ref={textareaRef}
             id="word-input"
             maxLength={220}
             value={text}
@@ -532,21 +576,12 @@ function App() {
           >
             Mic
           </button>
-          <button
-            className={voicePlayback ? 'read-toggle active' : 'read-toggle'}
-            type="button"
-            disabled={!speechSynthesisAvailable}
-            onClick={() => setVoicePlayback((value) => !value)}
-            title={speechSynthesisAvailable ? 'Read received words aloud' : 'Speech playback is not supported'}
-          >
-            {voicePlayback ? 'Read On' : 'Read Off'}
-          </button>
           <button className="send-button" type="submit" disabled={!connected || !text.trim() || Boolean(safetyBlock)}>
             Send
           </button>
         </div>
         <div className="composer-footer">
-          <span>Auto translate to {targetLanguage.toUpperCase()}</span>
+          <span>{translationEnabled ? `Auto translate to ${targetLanguage.toUpperCase()}` : 'Translation off'}</span>
           <span>Enter to send</span>
           <span>{remainingCharacters} left</span>
           {error && <span className="error">{error}</span>}

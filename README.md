@@ -19,12 +19,14 @@ word expires after three minutes.
   and injection-like text are rejected by the server
 - Displayed words are not selectable, clickable, or copyable in the UI
 - Enter sends the current word; Shift+Enter keeps a line break
+- The composer expands as the user types multiple lines
 - Voice input through the browser Speech Recognition API when available
 - Received words can be read aloud through browser speech synthesis, with an
-  on/off toggle
+  on/off toggle in the upper-right controls. It is off by default.
 - Localized startup notice based on browser language
 - Browser-side automatic translation to the receiver's browser language using
-  experimental translation and language detection APIs when available
+  experimental translation and language detection APIs when available. It is on
+  by default and can be toggled in the upper-right controls.
 
 Translation support depends on the user's browser. If the browser does not expose
 `window.Translator`, the app shows the original text and marks translation as
