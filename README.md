@@ -13,12 +13,18 @@ word expires after three minutes.
 - Realtime WebSocket updates
 - Five-word rolling stream
 - Three-minute automatic deletion
+- External `http` and `https` links are rejected
+- Displayed words are not selectable, clickable, or copyable in the UI
+- Voice input through the browser Speech Recognition API when available
+- Received words can be read aloud through browser speech synthesis
 - Localized startup notice based on browser language
 - Browser-side translation hook using the experimental Translator API when available
 
 Translation support depends on the user's browser. If the browser does not expose
 `window.Translator`, the app shows the original text and marks translation as
 unavailable.
+
+Voice input and playback also depend on browser support and user permissions.
 
 ## Run
 

@@ -9,6 +9,7 @@ const WORD_TTL_MS = 3 * 60 * 1000
 const MAX_TEXT_LENGTH = 220
 const RATE_WINDOW_MS = 10_000
 const RATE_LIMIT = 8
+const EXTERNAL_LINK_PATTERN = /\b(?:https?:\/\/|www\.)/i
 
 const app = express()
 const server = createServer(app)
@@ -40,6 +41,10 @@ function sanitizeText(value) {
     .join('')
     .trim()
     .slice(0, MAX_TEXT_LENGTH)
+}
+
+function containsExternalLink(value) {
+  return EXTERNAL_LINK_PATTERN.test(String(value ?? ''))
 }
 
 function pruneExpired() {
@@ -125,6 +130,11 @@ wss.on('connection', (ws, req) => {
     const text = sanitizeText(payload.text)
     if (!text) {
       sendError(ws, 'empty_text', 'Write a word before sending.')
+      return
+    }
+
+    if (containsExternalLink(payload.text)) {
+      sendError(ws, 'external_link', 'External links cannot be sent.')
       return
     }
 

@@ -19,10 +19,6 @@ type ServerState = {
   maxWords: number
   ttlMs: number
   clients: number
-  client?: {
-    id: string
-    country: string
-  }
 }
 
 type ServerError = {
@@ -49,18 +45,48 @@ type TranslatorCtor = {
   }) => Promise<{ translate: (text: string) => Promise<string> }>
 }
 
-declare global {
-  interface Window {
-    Translator?: TranslatorCtor
+type SpeechRecognitionResultLike = {
+  isFinal: boolean
+  0: { transcript: string }
+}
+
+type SpeechRecognitionEventLike = {
+  resultIndex: number
+  results: {
+    length: number
+    [index: number]: SpeechRecognitionResultLike
   }
 }
 
+type SpeechRecognitionLike = {
+  lang: string
+  interimResults: boolean
+  continuous: boolean
+  start: () => void
+  stop: () => void
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null
+  onend: (() => void) | null
+  onerror: (() => void) | null
+}
+
+type SpeechRecognitionConstructor = new () => SpeechRecognitionLike
+
+declare global {
+  interface Window {
+    Translator?: TranslatorCtor
+    SpeechRecognition?: SpeechRecognitionConstructor
+    webkitSpeechRecognition?: SpeechRecognitionConstructor
+  }
+}
+
+const EXTERNAL_LINK_PATTERN = /\b(?:https?:\/\/|www\.)/i
+
 const disclaimerCopy: Record<string, { title: string; body: string; accept: string }> = {
   ja: {
-    title: 'WordBridge を使う前に',
+    title: '\u0057\u006f\u0072\u0064\u0042\u0072\u0069\u0064\u0067\u0065 \u3092\u4f7f\u3046\u524d\u306b',
     body:
-      'ここは公開に近い言葉の流れです。個人情報、機密情報、パスワード、業務秘密、違法・有害な内容は入力しないでください。投稿内容の責任は投稿者本人にあり、運営者は内容の保存、秘密保持、損害補償を約束しません。',
-    accept: '理解してはじめる',
+      '\u3053\u3053\u306f\u516c\u958b\u306b\u8fd1\u3044\u8a00\u8449\u306e\u6d41\u308c\u3067\u3059\u3002\u500b\u4eba\u60c5\u5831\u3001\u6a5f\u5bc6\u60c5\u5831\u3001\u30d1\u30b9\u30ef\u30fc\u30c9\u3001\u696d\u52d9\u79d8\u5bc6\u3001\u9055\u6cd5\u30fb\u6709\u5bb3\u306a\u5185\u5bb9\u306f\u5165\u529b\u3057\u306a\u3044\u3067\u304f\u3060\u3055\u3044\u3002\u6295\u7a3f\u5185\u5bb9\u306e\u8cac\u4efb\u306f\u6295\u7a3f\u8005\u672c\u4eba\u306b\u3042\u308a\u3001\u904b\u55b6\u8005\u306f\u5185\u5bb9\u306e\u4fdd\u5b58\u3001\u79d8\u5bc6\u4fdd\u6301\u3001\u640d\u5bb3\u88dc\u511f\u3092\u7d04\u675f\u3057\u307e\u305b\u3093\u3002',
+    accept: '\u7406\u89e3\u3057\u3066\u306f\u3058\u3081\u308b',
   },
   en: {
     title: 'Before using WordBridge',
@@ -69,16 +95,16 @@ const disclaimerCopy: Record<string, { title: string; body: string; accept: stri
     accept: 'I understand',
   },
   ko: {
-    title: 'WordBridge 사용 전 안내',
+    title: 'Before using WordBridge',
     body:
-      '이곳은 공개에 가까운 말의 흐름입니다. 개인정보, 기밀 정보, 비밀번호, 업무상 비밀, 불법 또는 유해한 내용을 입력하지 마세요. 게시 내용의 책임은 게시자에게 있으며 운영자는 저장, 비밀 유지, 손해 보상을 약속하지 않습니다.',
-    accept: '이해하고 시작',
+      'Do not enter personal data, secrets, passwords, confidential information, or illegal or harmful content. You are responsible for what you post. The operator does not promise storage, confidentiality, or compensation for damages.',
+    accept: 'I understand',
   },
   zh: {
-    title: '使用 WordBridge 前',
+    title: 'Before using WordBridge',
     body:
-      '这里接近公开的文字流。请勿输入个人信息、机密、密码、商业秘密、违法或有害内容。发布内容由发布者自行负责，运营方不承诺保存、保密或赔偿损失。',
-    accept: '我已理解',
+      'Do not enter personal data, secrets, passwords, confidential information, or illegal or harmful content. You are responsible for what you post. The operator does not promise storage, confidentiality, or compensation for damages.',
+    accept: 'I understand',
   },
   es: {
     title: 'Antes de usar WordBridge',
@@ -89,7 +115,6 @@ const disclaimerCopy: Record<string, { title: string; body: string; accept: stri
 }
 
 const supportedNoticeLanguages = Object.keys(disclaimerCopy)
-const languageNames = new Intl.DisplayNames(['en'], { type: 'language' })
 const regionNames = new Intl.DisplayNames(['en'], { type: 'region' })
 
 function normalizeLanguage(locale: string) {
@@ -110,13 +135,8 @@ function getRegion() {
   return locale.region || 'unknown'
 }
 
-function getLanguageLabel(language: string) {
-  if (language === 'auto') return 'Auto'
-  return languageNames.of(language) || language.toUpperCase()
-}
-
 function getRegionLabel(region: string) {
-  if (!region || region === 'unknown') return 'Unknown region'
+  if (!region || region === 'unknown') return 'Unknown'
   return regionNames.of(region.toUpperCase()) || region.toUpperCase()
 }
 
@@ -125,6 +145,22 @@ function wsUrl() {
   const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
   const host = isDev ? 'localhost:4173' : location.host
   return `${protocol}//${host}/ws`
+}
+
+function containsExternalLink(value: string) {
+  return EXTERNAL_LINK_PATTERN.test(value)
+}
+
+function getSpeechRecognition() {
+  return window.SpeechRecognition || window.webkitSpeechRecognition
+}
+
+function toSpeechLocale(language: string) {
+  if (language === 'ja') return 'ja-JP'
+  if (language === 'ko') return 'ko-KR'
+  if (language === 'zh') return 'zh-CN'
+  if (language === 'es') return 'es-ES'
+  return 'en-US'
 }
 
 async function translateText(
@@ -166,10 +202,17 @@ function App() {
   const [targetLanguage, setTargetLanguage] = useState(getBrowserLanguage)
   const [sourceLanguage, setSourceLanguage] = useState('auto')
   const [serverNow, setServerNow] = useState(Date.now())
+  const [listening, setListening] = useState(false)
+  const [voicePlayback, setVoicePlayback] = useState(true)
   const socketRef = useRef<WebSocket | null>(null)
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null)
+  const spokenIdsRef = useRef(new Set<string>())
 
   const notice = disclaimerCopy[getNoticeLanguage()] ?? disclaimerCopy.en
   const region = getRegion()
+  const speechRecognitionAvailable = Boolean(getSpeechRecognition())
+  const speechSynthesisAvailable = 'speechSynthesis' in window
+  const inputHasExternalLink = containsExternalLink(text)
 
   useEffect(() => {
     const socket = new WebSocket(wsUrl())
@@ -225,6 +268,26 @@ function App() {
   }, [targetLanguage, words])
 
   useEffect(() => {
+    if (!voicePlayback || !speechSynthesisAvailable) return
+
+    for (const word of displayWords) {
+      if (spokenIdsRef.current.has(word.id)) continue
+      spokenIdsRef.current.add(word.id)
+      const utterance = new SpeechSynthesisUtterance(word.displayText)
+      utterance.lang = toSpeechLocale(targetLanguage)
+      utterance.rate = 1
+      window.speechSynthesis.speak(utterance)
+    }
+  }, [displayWords, speechSynthesisAvailable, targetLanguage, voicePlayback])
+
+  useEffect(() => {
+    const activeIds = new Set(words.map((word) => word.id))
+    for (const id of spokenIdsRef.current) {
+      if (!activeIds.has(id)) spokenIdsRef.current.delete(id)
+    }
+  }, [words])
+
+  useEffect(() => {
     const timer = window.setInterval(() => setServerNow(Date.now()), 1000)
     return () => window.clearInterval(timer)
   }, [])
@@ -242,10 +305,55 @@ function App() {
     setAccepted(true)
   }
 
+  function updateText(value: string) {
+    setText(value)
+    if (containsExternalLink(value)) {
+      setError('External links cannot be sent.')
+    } else if (error === 'External links cannot be sent.') {
+      setError('')
+    }
+  }
+
+  function toggleListening() {
+    if (!speechRecognitionAvailable) {
+      setError('Voice input is not supported in this browser.')
+      return
+    }
+
+    if (listening) {
+      recognitionRef.current?.stop()
+      setListening(false)
+      return
+    }
+
+    const Recognition = getSpeechRecognition()
+    if (!Recognition) return
+
+    const recognition = new Recognition()
+    recognition.lang = sourceLanguage === 'auto' ? navigator.language || 'en-US' : toSpeechLocale(sourceLanguage)
+    recognition.interimResults = true
+    recognition.continuous = true
+    recognition.onresult = (event) => {
+      let transcript = ''
+      for (let index = event.resultIndex; index < event.results.length; index += 1) {
+        transcript += event.results[index][0].transcript
+      }
+      updateText(transcript.trim().slice(0, 220))
+    }
+    recognition.onend = () => setListening(false)
+    recognition.onerror = () => {
+      setListening(false)
+      setError('Voice input stopped.')
+    }
+    recognitionRef.current = recognition
+    recognition.start()
+    setListening(true)
+  }
+
   function submit(event: FormEvent) {
     event.preventDefault()
     const cleanText = text.trim()
-    if (!cleanText || socketRef.current?.readyState !== WebSocket.OPEN) return
+    if (!cleanText || inputHasExternalLink || socketRef.current?.readyState !== WebSocket.OPEN) return
     socketRef.current.send(
       JSON.stringify({
         type: 'post',
@@ -256,10 +364,28 @@ function App() {
       }),
     )
     setText('')
+    setError('')
   }
 
   return (
-    <main className="app-shell">
+    <main
+      className="app-shell"
+      onCopy={(event) => {
+        if ((event.target as HTMLElement).closest('.word-stream')) {
+          event.preventDefault()
+        }
+      }}
+      onCut={(event) => {
+        if ((event.target as HTMLElement).closest('.word-stream')) {
+          event.preventDefault()
+        }
+      }}
+      onContextMenu={(event) => {
+        if ((event.target as HTMLElement).closest('.word-stream')) {
+          event.preventDefault()
+        }
+      }}
+    >
       {!accepted && (
         <section className="notice" aria-labelledby="notice-title">
           <div>
@@ -275,8 +401,8 @@ function App() {
 
       <header className="topbar">
         <div>
-          <p className="eyebrow">Words Connecting the World</p>
-          <h1>WordBridge</h1>
+          <p className="brand">WordBridge</p>
+          <p className="tagline">Words Connecting the World</p>
         </div>
         <div className="live-status" aria-live="polite">
           <span className={connected ? 'dot online' : 'dot'} />
@@ -284,92 +410,89 @@ function App() {
         </div>
       </header>
 
-      <section className="bridge-layout">
-        <section className="word-stream" aria-label="Live words">
-          {hasWords ? (
-            displayWords.map((word) => {
+      <section className="stage" aria-label="Live words">
+        {hasWords ? (
+          <div className="word-stream">
+            {displayWords.map((word) => {
               const secondsLeft = Math.max(0, Math.ceil((word.expiresAt - serverNow) / 1000))
               return (
-                <article className="word-item" key={word.id}>
+                <article className="word-item" key={word.id} tabIndex={-1} aria-label="Received word">
+                  <p>{word.displayText}</p>
                   <div className="word-meta">
                     <span>{getRegionLabel(word.country)}</span>
                     <span>{secondsLeft}s</span>
-                  </div>
-                  <p>{word.displayText}</p>
-                  <div className="word-foot">
-                    <span>
-                      {getLanguageLabel(word.sourceLanguage)} to {getLanguageLabel(targetLanguage)}
-                    </span>
-                    <span>
-                      {word.translationStatus === 'translated'
-                        ? 'translated'
-                        : word.translationStatus === 'unavailable'
-                          ? 'translation unavailable'
-                          : word.translationStatus === 'failed'
-                            ? 'translation failed'
-                            : 'original'}
-                    </span>
+                    <span>{word.translationStatus === 'translated' ? 'translated' : 'original'}</span>
                   </div>
                 </article>
               )
-            })
-          ) : (
-            <div className="empty-state">
-              <p>No words are crossing yet.</p>
-              <span>Send the first one. It will stay for 3 minutes or until five newer words arrive.</span>
-            </div>
-          )}
-        </section>
-
-        <aside className="control-panel" aria-label="Send words">
-          <form onSubmit={submit}>
-            <label htmlFor="word-input">Your word</label>
-            <textarea
-              id="word-input"
-              maxLength={220}
-              value={text}
-              placeholder="Write a short thought for someone in the room..."
-              onChange={(event) => setText(event.target.value)}
-            />
-            <div className="form-row">
-              <label>
-                From
-                <select value={sourceLanguage} onChange={(event) => setSourceLanguage(event.target.value)}>
-                  <option value="auto">Auto</option>
-                  <option value="en">English</option>
-                  <option value="ja">Japanese</option>
-                  <option value="ko">Korean</option>
-                  <option value="zh">Chinese</option>
-                  <option value="es">Spanish</option>
-                </select>
-              </label>
-              <label>
-                Read in
-                <select value={targetLanguage} onChange={(event) => setTargetLanguage(event.target.value)}>
-                  <option value="en">English</option>
-                  <option value="ja">Japanese</option>
-                  <option value="ko">Korean</option>
-                  <option value="zh">Chinese</option>
-                  <option value="es">Spanish</option>
-                </select>
-              </label>
-            </div>
-            <div className="submit-row">
-              <span>{remainingCharacters} left</span>
-              <button type="submit" disabled={!connected || !text.trim()}>
-                Send
-              </button>
-            </div>
-            {error && <p className="error">{error}</p>}
-          </form>
-
-          <section className="rules" aria-label="Retention rules">
-            <h2>Flow rules</h2>
-            <p>Only five words are shown. Every word also expires after three minutes.</p>
-            <p>No login and no database are used in this sample. Restarting the server clears the stream.</p>
-          </section>
-        </aside>
+            })}
+          </div>
+        ) : (
+          <div className="empty-state">
+            <h1>What will cross the bridge?</h1>
+            <p>Five words stay visible. Each fades after three minutes.</p>
+          </div>
+        )}
       </section>
+
+      <form className="composer" onSubmit={submit} aria-label="Send a word">
+        <div className="composer-main">
+          <textarea
+            id="word-input"
+            maxLength={220}
+            value={text}
+            placeholder="Send a word to the room..."
+            rows={1}
+            onChange={(event) => updateText(event.target.value)}
+          />
+          <button
+            className={listening ? 'icon-button active' : 'icon-button'}
+            type="button"
+            disabled={!speechRecognitionAvailable}
+            onClick={toggleListening}
+            title={speechRecognitionAvailable ? 'Voice input' : 'Voice input is not supported'}
+          >
+            Mic
+          </button>
+          <button
+            className={voicePlayback ? 'icon-button active' : 'icon-button'}
+            type="button"
+            disabled={!speechSynthesisAvailable}
+            onClick={() => setVoicePlayback((value) => !value)}
+            title={speechSynthesisAvailable ? 'Read received words aloud' : 'Speech playback is not supported'}
+          >
+            Voice
+          </button>
+          <button className="send-button" type="submit" disabled={!connected || !text.trim() || inputHasExternalLink}>
+            Send
+          </button>
+        </div>
+        <div className="composer-footer">
+          <label>
+            From
+            <select value={sourceLanguage} onChange={(event) => setSourceLanguage(event.target.value)}>
+              <option value="auto">Auto</option>
+              <option value="en">English</option>
+              <option value="ja">Japanese</option>
+              <option value="ko">Korean</option>
+              <option value="zh">Chinese</option>
+              <option value="es">Spanish</option>
+            </select>
+          </label>
+          <label>
+            Read in
+            <select value={targetLanguage} onChange={(event) => setTargetLanguage(event.target.value)}>
+              <option value="en">English</option>
+              <option value="ja">Japanese</option>
+              <option value="ko">Korean</option>
+              <option value="zh">Chinese</option>
+              <option value="es">Spanish</option>
+            </select>
+          </label>
+          <span>{remainingCharacters} left</span>
+          {error && <span className="error">{error}</span>}
+        </div>
+      </form>
     </main>
   )
 }
