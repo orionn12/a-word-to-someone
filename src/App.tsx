@@ -150,6 +150,23 @@ const disclaimerCopy: Record<string, { title: string; body: string; accept: stri
 
 const supportedNoticeLanguages = Object.keys(disclaimerCopy)
 const regionNames = new Intl.DisplayNames(['en'], { type: 'region' })
+const uiMessageTranslations: Record<string, Record<string, string>> = {
+  ja: {
+    'Links and link-like text cannot be sent.': 'リンクやリンクのような文字列は送信できません。',
+    'Email addresses, IP addresses, and local hosts cannot be sent.':
+      'メールアドレス、IPアドレス、ローカルホストは送信できません。',
+    'File names, file paths, and executable file references cannot be sent.':
+      'ファイル名、ファイルパス、実行ファイルへの参照は送信できません。',
+    'Secrets, credentials, keys, and personal identifiers cannot be sent.':
+      '秘密情報、認証情報、キー、個人識別情報は送信できません。',
+    'Code, commands, and injection-like text cannot be sent.':
+      'コード、コマンド、攻撃に使われる可能性がある文字列は送信できません。',
+    'Voice input is not supported in this browser.': 'このブラウザでは音声入力を利用できません。',
+    'Voice input stopped.': '音声入力が停止しました。',
+    'Please wait a moment before sending more words.': '連続送信を避けるため、少し待ってから送信してください。',
+    'Write a word before sending.': '送信する前に言葉を入力してください。',
+  },
+}
 
 function normalizeLanguage(locale: string) {
   return locale.toLowerCase().split('-')[0] || 'en'
@@ -254,6 +271,16 @@ async function translateText(
   }
 }
 
+async function translateUiMessage(message: string, targetLanguage: string) {
+  const fallback = uiMessageTranslations[targetLanguage]?.[message] || message
+  if (!message || targetLanguage === 'en') {
+    return message
+  }
+
+  const result = await translateText(message, 'en', targetLanguage)
+  return result.status === 'translated' ? result.text : fallback
+}
+
 function App() {
   const [words, setWords] = useState<BridgeWord[]>([])
   const [displayWords, setDisplayWords] = useState<DisplayWord[]>([])
@@ -261,6 +288,7 @@ function App() {
   const [clients, setClients] = useState(0)
   const [connected, setConnected] = useState(false)
   const [error, setError] = useState('')
+  const [translatedError, setTranslatedError] = useState('')
   const [accepted, setAccepted] = useState(() => localStorage.getItem('wordbridge.accepted') === 'yes')
   const [targetLanguage] = useState(getBrowserLanguage)
   const [serverNow, setServerNow] = useState(Date.now())
@@ -368,13 +396,31 @@ function App() {
   }, [])
 
   useEffect(() => {
+    let cancelled = false
+    async function translateError() {
+      if (!error) {
+        setTranslatedError('')
+        return
+      }
+
+      const result = await translateUiMessage(error, targetLanguage)
+      if (!cancelled) {
+        setTranslatedError(result)
+      }
+    }
+    translateError()
+    return () => {
+      cancelled = true
+    }
+  }, [error, targetLanguage])
+
+  useEffect(() => {
     const textarea = textareaRef.current
     if (!textarea) return
     textarea.style.height = '0px'
     textarea.style.height = `${Math.min(textarea.scrollHeight, 132)}px`
   }, [text])
 
-  const remainingCharacters = 220 - text.length
   const hasWords = displayWords.length > 0
 
   const statusText = useMemo(() => {
@@ -580,12 +626,11 @@ function App() {
             Send
           </button>
         </div>
-        <div className="composer-footer">
-          <span>{translationEnabled ? `Auto translate to ${targetLanguage.toUpperCase()}` : 'Translation off'}</span>
-          <span>Enter to send</span>
-          <span>{remainingCharacters} left</span>
-          {error && <span className="error">{error}</span>}
-        </div>
+        {translatedError && (
+          <div className="composer-footer">
+            <span className="error">{translatedError}</span>
+          </div>
+        )}
       </form>
     </main>
   )
