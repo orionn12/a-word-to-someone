@@ -2,38 +2,43 @@
 
 Words Connecting the World.
 
-WordBridge is a realtime sample app where short words move through a shared room.
-It keeps no database: words live in server memory, at most five are shown, and each
-word expires after three minutes.
+WordBridge is a no-login realtime sample app where short words reach a small
+number of active listeners, then fade. It keeps no persistent database: words
+live only in server memory and are cleared when the server or room stops.
 
-## Features
+## Current Sample Rules
 
 - No login
 - No persistent database
-- Realtime WebSocket updates
-- Five-word rolling stream
-- Three-minute automatic deletion
-- External `http` and `https` links are rejected
-- Link-like domains, email addresses, IP addresses, local hosts, file paths,
-  executable/document file names, credentials, personal identifiers, commands,
-  and injection-like text are rejected by the server
-- Displayed words are not selectable, clickable, or copyable in the UI
+- Japan-first sample UI
+- WebSocket updates only for active connected screens
+- A screen pauses after 30 minutes without activity
+- Paused screens disconnect and cannot receive words until the user continues
+- At most five words are kept in memory
+- A word is delivered to at most three active listeners
+- A word is removed after reaching its delivery limit
+- If no active listener exists, the word is not stored
 - Enter sends the current word; Shift+Enter keeps a line break
 - The composer expands as the user types multiple lines
-- Voice input through the browser Speech Recognition API when available
-- Received words can be read aloud through browser speech synthesis, with an
-  on/off toggle in the upper-right controls. It is off by default.
-- Localized startup notice based on browser language
-- Browser-side automatic translation to the receiver's browser language using
-  experimental translation and language detection APIs when available. It is on
-  by default and can be toggled in the upper-right controls.
+- Displayed words are not selectable, clickable, or copyable in the UI
+- Voice input uses the browser Speech Recognition API when available
+- Automatic voice playback is off by default
+- Browser-side translation is optional and off by default in this sample
 
-Translation support depends on the user's browser. If the browser does not expose
-`window.Translator`, the app shows the original text and marks translation as
-unavailable. If language detection is unavailable, the app uses a small local
-heuristic before attempting translation.
+## Safety Filters
 
-Voice input and playback also depend on browser support and user permissions.
+The server rejects links, link-like domains, email addresses, IP addresses,
+local hosts, file paths, executable/document file names, credentials, personal
+identifiers, commands, and injection-like text.
+
+## Testing Idle Quickly
+
+The default idle pause is 30 minutes. For local testing, add `?idle=10` to pause
+after 10 seconds:
+
+```text
+http://localhost:4173?idle=10
+```
 
 ## Run
 

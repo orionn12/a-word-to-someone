@@ -257,6 +257,52 @@ textarea:focus-visible {
   background: rgba(5, 5, 5, 0.96);
 }
 
+.idle-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  display: grid;
+  place-content: center;
+  padding: 24px;
+  color: #f7f7f2;
+  background: rgba(5, 5, 5, 0.78);
+  backdrop-filter: blur(10px);
+}
+
+.idle-modal > div {
+  width: min(520px, calc(100vw - 40px));
+  border: 1px solid #303030;
+  border-radius: 22px;
+  background: #171717;
+  padding: 26px;
+  box-shadow: 0 22px 80px rgba(0, 0, 0, 0.55);
+}
+
+.idle-modal h2 {
+  margin: 0;
+  color: #f7f7f2;
+  font-size: clamp(32px, 6vw, 56px);
+  line-height: 1;
+}
+
+.idle-modal p {
+  margin: 14px 0 0;
+  color: #b9b9b2;
+  line-height: 1.6;
+}
+
+.idle-modal button {
+  min-height: 46px;
+  margin-top: 22px;
+  border: 0;
+  border-radius: 999px;
+  padding: 0 22px;
+  color: #101010;
+  background: #f7f7f2;
+  font-weight: 800;
+  cursor: pointer;
+}
+
 .notice > div {
   max-width: 720px;
 }
@@ -274,6 +320,7 @@ textarea:focus-visible {
   line-height: 1.65;
 }
 
+.idle-modal .eyebrow,
 .notice .eyebrow {
   margin: 0 0 12px;
   color: #8f8f88;

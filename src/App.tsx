@@ -9,7 +9,8 @@ type BridgeWord = {
   targetLanguage: string
   country: string
   createdAt: number
-  expiresAt: number
+  deliveredCount: number
+  maxDeliveries: number
 }
 
 type ServerState = {
@@ -17,8 +18,30 @@ type ServerState = {
   words: BridgeWord[]
   serverTime: number
   maxWords: number
-  ttlMs: number
-  clients: number
+  maxDeliveriesPerWord: number
+  activeListeners: number
+  active: boolean
+}
+
+type ServerWord = {
+  type: 'word'
+  word: BridgeWord
+  serverTime: number
+  activeListeners: number
+}
+
+type ServerStats = {
+  type: 'stats'
+  serverTime: number
+  maxWords: number
+  maxDeliveriesPerWord: number
+  activeListeners: number
+  wordsWaiting: number
+}
+
+type ServerPosted = {
+  type: 'posted'
+  serverTime: number
 }
 
 type ServerError = {
@@ -26,6 +49,8 @@ type ServerError = {
   code: string
   message: string
 }
+
+type ServerPayload = ServerState | ServerWord | ServerStats | ServerPosted | ServerError
 
 type TranslationStatus = 'idle' | 'translated' | 'unavailable' | 'failed'
 
@@ -53,7 +78,6 @@ type LanguageDetectorCtor = {
 }
 
 type SpeechRecognitionResultLike = {
-  isFinal: boolean
   0: { transcript: string }
 }
 
@@ -87,6 +111,8 @@ declare global {
   }
 }
 
+const DEFAULT_IDLE_TIMEOUT_MS = 30 * 60 * 1000
+const MAX_LOCAL_WORDS = 5
 const SAFETY_RULES = [
   {
     message: 'Links and link-like text cannot be sent.',
@@ -115,57 +141,34 @@ const SAFETY_RULES = [
   },
 ]
 
-const disclaimerCopy: Record<string, { title: string; body: string; accept: string }> = {
+const uiMessageTranslations: Record<string, Record<string, string>> = {
   ja: {
-    title: '\u0057\u006f\u0072\u0064\u0042\u0072\u0069\u0064\u0067\u0065 \u3092\u4f7f\u3046\u524d\u306b',
-    body:
-      '\u3053\u3053\u306f\u516c\u958b\u306b\u8fd1\u3044\u8a00\u8449\u306e\u6d41\u308c\u3067\u3059\u3002\u500b\u4eba\u60c5\u5831\u3001\u6a5f\u5bc6\u60c5\u5831\u3001\u30d1\u30b9\u30ef\u30fc\u30c9\u3001\u696d\u52d9\u79d8\u5bc6\u3001\u9055\u6cd5\u30fb\u6709\u5bb3\u306a\u5185\u5bb9\u306f\u5165\u529b\u3057\u306a\u3044\u3067\u304f\u3060\u3055\u3044\u3002\u6295\u7a3f\u5185\u5bb9\u306e\u8cac\u4efb\u306f\u6295\u7a3f\u8005\u672c\u4eba\u306b\u3042\u308a\u3001\u904b\u55b6\u8005\u306f\u5185\u5bb9\u306e\u4fdd\u5b58\u3001\u79d8\u5bc6\u4fdd\u6301\u3001\u640d\u5bb3\u88dc\u511f\u3092\u7d04\u675f\u3057\u307e\u305b\u3093\u3002',
-    accept: '\u7406\u89e3\u3057\u3066\u306f\u3058\u3081\u308b',
-  },
-  en: {
-    title: 'Before using WordBridge',
-    body:
-      'This is a public-like flow of words. Do not enter personal data, secrets, passwords, business confidential information, or illegal or harmful content. You are responsible for what you post. The operator does not promise storage, confidentiality, or compensation for damages.',
-    accept: 'I understand',
-  },
-  ko: {
-    title: 'Before using WordBridge',
-    body:
-      'Do not enter personal data, secrets, passwords, confidential information, or illegal or harmful content. You are responsible for what you post. The operator does not promise storage, confidentiality, or compensation for damages.',
-    accept: 'I understand',
-  },
-  zh: {
-    title: 'Before using WordBridge',
-    body:
-      'Do not enter personal data, secrets, passwords, confidential information, or illegal or harmful content. You are responsible for what you post. The operator does not promise storage, confidentiality, or compensation for damages.',
-    accept: 'I understand',
-  },
-  es: {
-    title: 'Antes de usar WordBridge',
-    body:
-      'Este es un flujo de palabras casi publico. No introduzcas datos personales, secretos, contrasenas, informacion confidencial comercial ni contenido ilegal o danino. Eres responsable de lo que publicas. El operador no promete almacenamiento, confidencialidad ni compensacion por danos.',
-    accept: 'Entiendo',
+    'Links and link-like text cannot be sent.':
+      '\u30ea\u30f3\u30af\u3084\u30ea\u30f3\u30af\u306e\u3088\u3046\u306a\u6587\u5b57\u5217\u306f\u9001\u4fe1\u3067\u304d\u307e\u305b\u3093\u3002',
+    'Email addresses, IP addresses, and local hosts cannot be sent.':
+      '\u30e1\u30fc\u30eb\u30a2\u30c9\u30ec\u30b9\u3001IP\u30a2\u30c9\u30ec\u30b9\u3001\u30ed\u30fc\u30ab\u30eb\u30db\u30b9\u30c8\u306f\u9001\u4fe1\u3067\u304d\u307e\u305b\u3093\u3002',
+    'File names, file paths, and executable file references cannot be sent.':
+      '\u30d5\u30a1\u30a4\u30eb\u540d\u3001\u30d5\u30a1\u30a4\u30eb\u30d1\u30b9\u3001\u5b9f\u884c\u30d5\u30a1\u30a4\u30eb\u306f\u9001\u4fe1\u3067\u304d\u307e\u305b\u3093\u3002',
+    'Secrets, credentials, keys, and personal identifiers cannot be sent.':
+      '\u79d8\u5bc6\u60c5\u5831\u3001\u8a8d\u8a3c\u60c5\u5831\u3001\u30ad\u30fc\u3001\u500b\u4eba\u8b58\u5225\u60c5\u5831\u306f\u9001\u4fe1\u3067\u304d\u307e\u305b\u3093\u3002',
+    'Code, commands, and injection-like text cannot be sent.':
+      '\u30b3\u30fc\u30c9\u3001\u30b3\u30de\u30f3\u30c9\u3001\u653b\u6483\u306b\u4f7f\u308f\u308c\u308b\u53ef\u80fd\u6027\u304c\u3042\u308b\u6587\u5b57\u5217\u306f\u9001\u4fe1\u3067\u304d\u307e\u305b\u3093\u3002',
+    'No active listeners are here right now.':
+      '\u4eca\u306f\u53d7\u3051\u53d6\u308c\u308b\u4eba\u304c\u3044\u307e\u305b\u3093\u3002',
+    'Please wait a moment before sending more words.':
+      '\u9023\u7d9a\u9001\u4fe1\u3092\u907f\u3051\u308b\u305f\u3081\u3001\u5c11\u3057\u5f85\u3063\u3066\u304f\u3060\u3055\u3044\u3002',
+    'Voice input is not supported in this browser.':
+      '\u3053\u306e\u30d6\u30e9\u30a6\u30b6\u3067\u306f\u97f3\u58f0\u5165\u529b\u3092\u5229\u7528\u3067\u304d\u307e\u305b\u3093\u3002',
+    'Voice input stopped.': '\u97f3\u58f0\u5165\u529b\u304c\u505c\u6b62\u3057\u307e\u3057\u305f\u3002',
+    'Write a word before sending.':
+      '\u9001\u4fe1\u3059\u308b\u524d\u306b\u8a00\u8449\u3092\u5165\u529b\u3057\u3066\u304f\u3060\u3055\u3044\u3002',
   },
 }
 
-const supportedNoticeLanguages = Object.keys(disclaimerCopy)
-const regionNames = new Intl.DisplayNames(['en'], { type: 'region' })
-const uiMessageTranslations: Record<string, Record<string, string>> = {
-  ja: {
-    'Links and link-like text cannot be sent.': 'リンクやリンクのような文字列は送信できません。',
-    'Email addresses, IP addresses, and local hosts cannot be sent.':
-      'メールアドレス、IPアドレス、ローカルホストは送信できません。',
-    'File names, file paths, and executable file references cannot be sent.':
-      'ファイル名、ファイルパス、実行ファイルへの参照は送信できません。',
-    'Secrets, credentials, keys, and personal identifiers cannot be sent.':
-      '秘密情報、認証情報、キー、個人識別情報は送信できません。',
-    'Code, commands, and injection-like text cannot be sent.':
-      'コード、コマンド、攻撃に使われる可能性がある文字列は送信できません。',
-    'Voice input is not supported in this browser.': 'このブラウザでは音声入力を利用できません。',
-    'Voice input stopped.': '音声入力が停止しました。',
-    'Please wait a moment before sending more words.': '連続送信を避けるため、少し待ってから送信してください。',
-    'Write a word before sending.': '送信する前に言葉を入力してください。',
-  },
+function getIdleTimeoutMs() {
+  const value = new URLSearchParams(location.search).get('idle')
+  const seconds = Number(value)
+  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : DEFAULT_IDLE_TIMEOUT_MS
 }
 
 function normalizeLanguage(locale: string) {
@@ -173,22 +176,12 @@ function normalizeLanguage(locale: string) {
 }
 
 function getBrowserLanguage() {
-  return normalizeLanguage(navigator.language || 'en')
-}
-
-function getNoticeLanguage() {
-  const language = getBrowserLanguage()
-  return supportedNoticeLanguages.includes(language) ? language : 'en'
+  return normalizeLanguage(navigator.language || 'ja')
 }
 
 function getRegion() {
-  const locale = new Intl.Locale(navigator.language || 'en')
-  return locale.region || 'unknown'
-}
-
-function getRegionLabel(region: string) {
-  if (!region || region === 'unknown') return 'Unknown'
-  return regionNames.of(region.toUpperCase()) || region.toUpperCase()
+  const locale = new Intl.Locale(navigator.language || 'ja-JP')
+  return locale.region || 'JP'
 }
 
 function wsUrl() {
@@ -218,20 +211,16 @@ function inferLanguage(text: string) {
   if (/[\uac00-\ud7af]/.test(text)) return 'ko'
   if (/[\u3040-\u30ff]/.test(text)) return 'ja'
   if (/[\u3400-\u9fff]/.test(text)) return 'zh'
-  if (/[áéíóúüñ¿¡]/i.test(text)) return 'es'
+  if (/[\u00e1\u00e9\u00ed\u00f3\u00fa\u00fc\u00f1\u00bf\u00a1]/i.test(text)) return 'es'
   return 'en'
 }
 
 async function detectLanguage(text: string) {
-  if (!window.LanguageDetector) {
-    return inferLanguage(text)
-  }
+  if (!window.LanguageDetector) return inferLanguage(text)
 
   try {
     const availability = await window.LanguageDetector.availability?.()
-    if (availability === 'no') {
-      return inferLanguage(text)
-    }
+    if (availability === 'no') return inferLanguage(text)
     const detector = await window.LanguageDetector.create()
     const results = await detector.detect(text)
     return normalizeLanguage(results[0]?.detectedLanguage || inferLanguage(text))
@@ -245,27 +234,17 @@ async function translateText(
   sourceLanguage: string,
   targetLanguage: string,
 ): Promise<{ text: string; status: TranslationStatus }> {
-  if (!targetLanguage || targetLanguage === 'auto') {
-    return { text, status: 'idle' }
-  }
-
-  if (!window.Translator) {
-    return { text, status: 'unavailable' }
-  }
+  if (!targetLanguage || targetLanguage === 'auto') return { text, status: 'idle' }
+  if (!window.Translator) return { text, status: 'unavailable' }
 
   try {
     const source = sourceLanguage === 'auto' ? await detectLanguage(text) : sourceLanguage
-    if (source === targetLanguage) {
-      return { text, status: 'idle' }
-    }
+    if (source === targetLanguage) return { text, status: 'idle' }
     const options = { sourceLanguage: source, targetLanguage }
     const availability = await window.Translator.availability?.(options)
-    if (availability === 'no') {
-      return { text, status: 'unavailable' }
-    }
+    if (availability === 'no') return { text, status: 'unavailable' }
     const translator = await window.Translator.create(options)
-    const translated = await translator.translate(text)
-    return { text: translated, status: 'translated' }
+    return { text: await translator.translate(text), status: 'translated' }
   } catch {
     return { text, status: 'failed' }
   }
@@ -273,10 +252,7 @@ async function translateText(
 
 async function translateUiMessage(message: string, targetLanguage: string) {
   const fallback = uiMessageTranslations[targetLanguage]?.[message] || message
-  if (!message || targetLanguage === 'en') {
-    return message
-  }
-
+  if (!message || targetLanguage === 'en') return message
   const result = await translateText(message, 'en', targetLanguage)
   return result.status === 'translated' ? result.text : fallback
 }
@@ -285,34 +261,65 @@ function App() {
   const [words, setWords] = useState<BridgeWord[]>([])
   const [displayWords, setDisplayWords] = useState<DisplayWord[]>([])
   const [text, setText] = useState('')
-  const [clients, setClients] = useState(0)
+  const [activeListeners, setActiveListeners] = useState(0)
   const [connected, setConnected] = useState(false)
+  const [paused, setPaused] = useState(false)
   const [error, setError] = useState('')
   const [translatedError, setTranslatedError] = useState('')
   const [accepted, setAccepted] = useState(() => localStorage.getItem('wordbridge.accepted') === 'yes')
   const [targetLanguage] = useState(getBrowserLanguage)
-  const [serverNow, setServerNow] = useState(Date.now())
   const [listening, setListening] = useState(false)
-  const [translationEnabled, setTranslationEnabled] = useState(true)
+  const [translationEnabled, setTranslationEnabled] = useState(false)
   const [voicePlayback, setVoicePlayback] = useState(false)
   const socketRef = useRef<WebSocket | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null)
   const spokenIdsRef = useRef(new Set<string>())
+  const idleTimerRef = useRef<number | null>(null)
 
-  const notice = disclaimerCopy[getNoticeLanguage()] ?? disclaimerCopy.en
   const region = getRegion()
   const speechRecognitionAvailable = Boolean(getSpeechRecognition())
   const speechSynthesisAvailable = 'speechSynthesis' in window
   const safetyBlock = getSafetyBlock(text)
+  const hasWords = displayWords.length > 0
 
-  useEffect(() => {
+  const statusText = useMemo(() => {
+    if (paused) return 'paused'
+    if (!connected) return 'connecting'
+    return `${activeListeners} active`
+  }, [activeListeners, connected, paused])
+
+  function disconnect() {
+    socketRef.current?.close()
+    socketRef.current = null
+    setConnected(false)
+  }
+
+  function pauseForIdle() {
+    setPaused(true)
+    disconnect()
+  }
+
+  function resetIdleTimer() {
+    if (paused) return
+    scheduleIdleTimer()
+  }
+
+  function scheduleIdleTimer() {
+    if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current)
+    idleTimerRef.current = window.setTimeout(pauseForIdle, getIdleTimeoutMs())
+  }
+
+  function connect() {
+    if (socketRef.current?.readyState === WebSocket.OPEN) return
+
     const socket = new WebSocket(wsUrl())
     socketRef.current = socket
 
     socket.addEventListener('open', () => {
       setConnected(true)
       setError('')
+      socket.send(JSON.stringify({ type: 'presence', active: true }))
     })
 
     socket.addEventListener('close', () => {
@@ -320,49 +327,72 @@ function App() {
     })
 
     socket.addEventListener('message', (event) => {
-      const payload = JSON.parse(event.data) as ServerState | ServerError
+      const payload = JSON.parse(event.data) as ServerPayload
       if (payload.type === 'state') {
-        setWords(payload.words)
-        setClients(payload.clients)
-        setServerNow(payload.serverTime)
+        setActiveListeners(payload.activeListeners)
+        if (payload.words.length) {
+          setWords((current) => [...current, ...payload.words].slice(-MAX_LOCAL_WORDS))
+        }
+      }
+      if (payload.type === 'stats') {
+        setActiveListeners(payload.activeListeners)
+      }
+      if (payload.type === 'word') {
+        setActiveListeners(payload.activeListeners)
+        setWords((current) => [...current, payload.word].slice(-MAX_LOCAL_WORDS))
       }
       if (payload.type === 'error') {
         setError(payload.message)
       }
     })
+  }
+
+  useEffect(() => {
+    connect()
+    resetIdleTimer()
+    return () => {
+      if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current)
+      disconnect()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    const wakeEvents = ['pointerdown', 'pointermove', 'keydown', 'scroll', 'touchstart']
+    for (const eventName of wakeEvents) {
+      window.addEventListener(eventName, resetIdleTimer, { passive: true })
+    }
+
+    function onVisibilityChange() {
+      if (document.hidden) {
+        pauseForIdle()
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
 
     return () => {
-      socket.close()
+      for (const eventName of wakeEvents) {
+        window.removeEventListener(eventName, resetIdleTimer)
+      }
+      document.removeEventListener('visibilitychange', onVisibilityChange)
     }
-  }, [])
+  })
 
   useEffect(() => {
     let cancelled = false
     async function runTranslations() {
       if (!translationEnabled) {
-        setDisplayWords(
-          words.map((word) => ({
-            ...word,
-            displayText: word.text,
-            translationStatus: 'idle',
-          })),
-        )
+        setDisplayWords(words.map((word) => ({ ...word, displayText: word.text, translationStatus: 'idle' })))
         return
       }
 
       const translated = await Promise.all(
         words.map(async (word) => {
           const result = await translateText(word.text, word.sourceLanguage, targetLanguage)
-          return {
-            ...word,
-            displayText: result.text,
-            translationStatus: result.status,
-          }
+          return { ...word, displayText: result.text, translationStatus: result.status }
         }),
       )
-      if (!cancelled) {
-        setDisplayWords(translated)
-      }
+      if (!cancelled) setDisplayWords(translated)
     }
     runTranslations()
     return () => {
@@ -378,7 +408,6 @@ function App() {
       spokenIdsRef.current.add(word.id)
       const utterance = new SpeechSynthesisUtterance(word.displayText)
       utterance.lang = toSpeechLocale(targetLanguage)
-      utterance.rate = 1
       window.speechSynthesis.speak(utterance)
     }
   }, [displayWords, speechSynthesisAvailable, targetLanguage, voicePlayback])
@@ -391,11 +420,6 @@ function App() {
   }, [words])
 
   useEffect(() => {
-    const timer = window.setInterval(() => setServerNow(Date.now()), 1000)
-    return () => window.clearInterval(timer)
-  }, [])
-
-  useEffect(() => {
     let cancelled = false
     async function translateError() {
       if (!error) {
@@ -404,9 +428,7 @@ function App() {
       }
 
       const result = await translateUiMessage(error, targetLanguage)
-      if (!cancelled) {
-        setTranslatedError(result)
-      }
+      if (!cancelled) setTranslatedError(result)
     }
     translateError()
     return () => {
@@ -421,16 +443,17 @@ function App() {
     textarea.style.height = `${Math.min(textarea.scrollHeight, 132)}px`
   }, [text])
 
-  const hasWords = displayWords.length > 0
-
-  const statusText = useMemo(() => {
-    if (!connected) return 'reconnecting'
-    return `${clients} online`
-  }, [clients, connected])
-
   function acceptNotice() {
     localStorage.setItem('wordbridge.accepted', 'yes')
     setAccepted(true)
+  }
+
+  function continueBridge() {
+    setPaused(false)
+    setWords([])
+    setDisplayWords([])
+    connect()
+    scheduleIdleTimer()
   }
 
   function updateText(value: string) {
@@ -459,7 +482,7 @@ function App() {
     if (!Recognition) return
 
     const recognition = new Recognition()
-    recognition.lang = navigator.language || 'en-US'
+    recognition.lang = navigator.language || 'ja-JP'
     recognition.interimResults = true
     recognition.continuous = true
     recognition.onresult = (event) => {
@@ -480,6 +503,7 @@ function App() {
   }
 
   function sendCurrentWord() {
+    if (paused) return
     const cleanText = text.trim()
     const block = getSafetyBlock(cleanText)
     if (block) {
@@ -498,6 +522,7 @@ function App() {
     )
     setText('')
     setError('')
+    resetIdleTimer()
   }
 
   function submit(event: FormEvent) {
@@ -509,42 +534,56 @@ function App() {
     <main
       className="app-shell"
       onCopy={(event) => {
-        if ((event.target as HTMLElement).closest('.word-stream')) {
-          event.preventDefault()
-        }
+        if ((event.target as HTMLElement).closest('.word-stream')) event.preventDefault()
       }}
       onCut={(event) => {
-        if ((event.target as HTMLElement).closest('.word-stream')) {
-          event.preventDefault()
-        }
+        if ((event.target as HTMLElement).closest('.word-stream')) event.preventDefault()
       }}
       onContextMenu={(event) => {
-        if ((event.target as HTMLElement).closest('.word-stream')) {
-          event.preventDefault()
-        }
+        if ((event.target as HTMLElement).closest('.word-stream')) event.preventDefault()
       }}
     >
       {!accepted && (
         <section className="notice" aria-labelledby="notice-title">
           <div>
-            <p className="eyebrow">Words Connecting the World</p>
-            <h1 id="notice-title">{notice.title}</h1>
-            <p>{notice.body}</p>
+            <p className="eyebrow">Japan-only sample</p>
+            <h1 id="notice-title">Before using WordBridge</h1>
+            <p>
+              WordBridge is a public-like flow of words. Do not enter personal data,
+              secrets, passwords, business confidential information, or illegal or harmful
+              content.
+            </p>
           </div>
           <button type="button" onClick={acceptNotice}>
-            {notice.accept}
+            I understand
           </button>
+        </section>
+      )}
+
+      {paused && (
+        <section className="idle-modal" aria-labelledby="idle-title" role="dialog" aria-modal="true">
+          <div>
+            <p className="eyebrow">Bridge paused</p>
+            <h2 id="idle-title">Still here?</h2>
+            <p>
+              WordBridge paused receiving because there was no activity. Words will not be
+              delivered to this screen until you continue.
+            </p>
+            <button type="button" onClick={continueBridge}>
+              Continue
+            </button>
+          </div>
         </section>
       )}
 
       <header className="topbar">
         <div>
           <p className="brand">WordBridge</p>
-          <p className="tagline">Words Connecting the World</p>
+          <p className="tagline">A word reaches a few people, then fades</p>
         </div>
         <div className="top-right">
           <div className="live-status" aria-live="polite">
-            <span className={connected ? 'dot online' : 'dot'} />
+            <span className={connected && !paused ? 'dot online' : 'dot'} />
             {statusText}
           </div>
           <div className="top-actions" aria-label="WordBridge controls">
@@ -574,24 +613,23 @@ function App() {
       <section className="stage" aria-label="Live words">
         {hasWords ? (
           <div className="word-stream">
-            {displayWords.map((word) => {
-              const secondsLeft = Math.max(0, Math.ceil((word.expiresAt - serverNow) / 1000))
-              return (
-                <article className="word-item" key={word.id} tabIndex={-1} aria-label="Received word">
-                  <p>{word.displayText}</p>
-                  <div className="word-meta">
-                    <span>{getRegionLabel(word.country)}</span>
-                    <span>{secondsLeft}s</span>
-                    <span>{word.translationStatus === 'translated' ? 'translated' : 'original'}</span>
-                  </div>
-                </article>
-              )
-            })}
+            {displayWords.map((word) => (
+              <article className="word-item" key={word.id} tabIndex={-1} aria-label="Received word">
+                <p>{word.displayText}</p>
+                <div className="word-meta">
+                  <span>{word.country || 'JP'}</span>
+                  <span>
+                    {word.deliveredCount}/{word.maxDeliveries} reached
+                  </span>
+                  <span>{word.translationStatus === 'translated' ? 'translated' : 'original'}</span>
+                </div>
+              </article>
+            ))}
           </div>
         ) : (
           <div className="empty-state">
             <h1>What will cross the bridge?</h1>
-            <p>Five words stay visible. Each fades after three minutes.</p>
+            <p>Five words can stay here. Each word disappears after reaching a few people.</p>
           </div>
         )}
       </section>
@@ -603,8 +641,9 @@ function App() {
             id="word-input"
             maxLength={220}
             value={text}
-            placeholder="Send a word to the room..."
+            placeholder={paused ? 'Receiving is paused...' : 'Send a word to the room...'}
             rows={1}
+            disabled={paused}
             onChange={(event) => updateText(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey) {
@@ -616,13 +655,17 @@ function App() {
           <button
             className={listening ? 'icon-button active' : 'icon-button'}
             type="button"
-            disabled={!speechRecognitionAvailable}
+            disabled={paused || !speechRecognitionAvailable}
             onClick={toggleListening}
             title={speechRecognitionAvailable ? 'Voice input' : 'Voice input is not supported'}
           >
             Mic
           </button>
-          <button className="send-button" type="submit" disabled={!connected || !text.trim() || Boolean(safetyBlock)}>
+          <button
+            className="send-button"
+            type="submit"
+            disabled={paused || !connected || !text.trim() || Boolean(safetyBlock)}
+          >
             Send
           </button>
         </div>

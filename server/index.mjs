@@ -5,10 +5,10 @@ import { WebSocketServer } from 'ws'
 
 const PORT = Number(process.env.PORT ?? 4173)
 const MAX_WORDS = 5
-const WORD_TTL_MS = 3 * 60 * 1000
+const MAX_DELIVERIES_PER_WORD = 3
 const MAX_TEXT_LENGTH = 220
-const RATE_WINDOW_MS = 10_000
-const RATE_LIMIT = 8
+const RATE_WINDOW_MS = 60_000
+const RATE_LIMIT = 3
 const SAFETY_RULES = [
   {
     code: 'link_blocked',
@@ -47,6 +47,7 @@ const server = createServer(app)
 const wss = new WebSocketServer({ server, path: '/ws' })
 
 let words = []
+const clients = new Map()
 const recentPostsByClient = new Map()
 
 app.use(express.static('dist'))
@@ -54,10 +55,11 @@ app.use(express.static('dist'))
 app.get('/health', (_req, res) => {
   res.json({
     ok: true,
-    clients: wss.clients.size,
+    connections: wss.clients.size,
+    activeListeners: countActiveListeners(),
     words: words.length,
     maxWords: MAX_WORDS,
-    ttlSeconds: WORD_TTL_MS / 1000,
+    maxDeliveriesPerWord: MAX_DELIVERIES_PER_WORD,
   })
 })
 
@@ -79,36 +81,89 @@ function getSafetyBlock(value) {
   return SAFETY_RULES.find((rule) => rule.pattern.test(text))
 }
 
-function pruneExpired() {
-  const now = Date.now()
-  const before = words.length
-  words = words.filter((word) => word.expiresAt > now)
-  return words.length !== before
+function countActiveListeners() {
+  let count = 0
+  for (const client of clients.values()) {
+    if (client.active) count += 1
+  }
+  return count
 }
 
-function publicState() {
-  pruneExpired()
+function publicWord(word) {
   return {
+    id: word.id,
+    text: word.text,
+    sourceLanguage: word.sourceLanguage,
+    targetLanguage: word.targetLanguage,
+    country: word.country,
+    createdAt: word.createdAt,
+    deliveredCount: word.deliveredTo.size,
+    maxDeliveries: MAX_DELIVERIES_PER_WORD,
+  }
+}
+
+function removeFullyDeliveredWords() {
+  words = words.filter((word) => word.deliveredTo.size < MAX_DELIVERIES_PER_WORD)
+}
+
+function send(ws, payload) {
+  if (ws.readyState === ws.OPEN) {
+    ws.send(JSON.stringify(payload))
+  }
+}
+
+function sendSnapshot(ws) {
+  const client = clients.get(ws)
+  send(ws, {
     type: 'state',
-    words,
+    words: [],
     serverTime: Date.now(),
     maxWords: MAX_WORDS,
-    ttlMs: WORD_TTL_MS,
-    clients: wss.clients.size,
-  }
+    maxDeliveriesPerWord: MAX_DELIVERIES_PER_WORD,
+    activeListeners: countActiveListeners(),
+    active: Boolean(client?.active),
+  })
 }
 
-function broadcast(payload) {
-  const message = JSON.stringify(payload)
-  for (const client of wss.clients) {
-    if (client.readyState === client.OPEN) {
-      client.send(message)
+function distributeAvailableWords() {
+  removeFullyDeliveredWords()
+
+  for (const word of words) {
+    if (word.deliveredTo.size >= MAX_DELIVERIES_PER_WORD) continue
+
+    for (const [ws, client] of clients) {
+      if (!client.active) continue
+      if (word.senderId === client.id) continue
+      if (word.deliveredTo.has(client.id)) continue
+      if (word.deliveredTo.size >= MAX_DELIVERIES_PER_WORD) break
+
+      word.deliveredTo.add(client.id)
+      send(ws, {
+        type: 'word',
+        word: publicWord(word),
+        serverTime: Date.now(),
+        activeListeners: countActiveListeners(),
+      })
     }
   }
+
+  removeFullyDeliveredWords()
+  broadcastStats()
 }
 
-function broadcastState() {
-  broadcast(publicState())
+function broadcastStats() {
+  const payload = {
+    type: 'stats',
+    serverTime: Date.now(),
+    maxWords: MAX_WORDS,
+    maxDeliveriesPerWord: MAX_DELIVERIES_PER_WORD,
+    activeListeners: countActiveListeners(),
+    wordsWaiting: words.length,
+  }
+
+  for (const ws of clients.keys()) {
+    send(ws, payload)
+  }
 }
 
 function isRateLimited(clientId) {
@@ -122,23 +177,23 @@ function isRateLimited(clientId) {
 }
 
 function sendError(ws, code, message) {
-  ws.send(JSON.stringify({ type: 'error', code, message }))
+  send(ws, { type: 'error', code, message })
 }
 
 wss.on('connection', (ws, req) => {
-  const clientId = randomUUID()
   const country =
     req.headers['cf-ipcountry']?.toString() ||
     req.headers['x-vercel-ip-country']?.toString() ||
     'unknown'
 
-  ws.send(
-    JSON.stringify({
-      ...publicState(),
-      client: { id: clientId, country },
-    }),
-  )
-  broadcastState()
+  clients.set(ws, {
+    id: randomUUID(),
+    country,
+    active: true,
+  })
+
+  sendSnapshot(ws)
+  distributeAvailableWords()
 
   ws.on('message', (raw) => {
     let payload
@@ -149,12 +204,22 @@ wss.on('connection', (ws, req) => {
       return
     }
 
+    const client = clients.get(ws)
+    if (!client) return
+
+    if (payload?.type === 'presence') {
+      client.active = Boolean(payload.active)
+      sendSnapshot(ws)
+      distributeAvailableWords()
+      return
+    }
+
     if (payload?.type !== 'post') {
       sendError(ws, 'unknown_type', 'Unsupported message type.')
       return
     }
 
-    if (isRateLimited(clientId)) {
+    if (isRateLimited(client.id)) {
       sendError(ws, 'rate_limited', 'Please wait a moment before sending more words.')
       return
     }
@@ -171,6 +236,14 @@ wss.on('connection', (ws, req) => {
       return
     }
 
+    const recipients = [...clients.values()].filter(
+      (candidate) => candidate.active && candidate.id !== client.id,
+    )
+    if (recipients.length === 0) {
+      sendError(ws, 'no_active_listeners', 'No active listeners are here right now.')
+      return
+    }
+
     const now = Date.now()
     words = [
       ...words,
@@ -181,26 +254,22 @@ wss.on('connection', (ws, req) => {
         targetLanguage: sanitizeText(payload.targetLanguage || 'auto') || 'auto',
         country: sanitizeText(payload.country || country) || 'unknown',
         createdAt: now,
-        expiresAt: now + WORD_TTL_MS,
+        senderId: client.id,
+        deliveredTo: new Set(),
       },
-    ]
-      .filter((word) => word.expiresAt > now)
-      .slice(-MAX_WORDS)
+    ].slice(-MAX_WORDS)
 
-    broadcastState()
+    send(ws, { type: 'posted', serverTime: now })
+    distributeAvailableWords()
   })
 
   ws.on('close', () => {
-    recentPostsByClient.delete(clientId)
-    broadcastState()
+    const client = clients.get(ws)
+    clients.delete(ws)
+    if (client) recentPostsByClient.delete(client.id)
+    broadcastStats()
   })
 })
-
-setInterval(() => {
-  if (pruneExpired()) {
-    broadcastState()
-  }
-}, 5_000).unref()
 
 server.listen(PORT, () => {
   console.log(`WordBridge server running at http://localhost:${PORT}`)
