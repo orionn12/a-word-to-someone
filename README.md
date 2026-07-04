@@ -1,66 +1,67 @@
 # WordBridge
 
-Words Connecting the World.
+WordBridge は、ログインなしで短い言葉を少人数に届けるサンプルアプリです。
+永続DBは使わず、言葉はサーバーメモリにだけ置かれます。サーバーや部屋が
+止まれば履歴は消えます。
 
-WordBridge is a no-login realtime sample app where short words reach a small
-number of active listeners, then fade. It keeps no persistent database: words
-live only in server memory and are cleared when the server or room stops.
+## 現在のサンプル仕様
 
-## Current Sample Rules
+- 日本語中心のUI
+- ログインなし
+- 永続DBなし
+- 翻訳機能なし
+- WebSocket更新はアクティブな画面だけ
+- 30分操作がない画面は受信停止
+- 受信停止中は切断し、続けるボタンを押すまで受信しない
+- 発言していないユーザーも受信できる
+- 同じ画面には短時間で連続受信しない
+- 受信クールダウンは30秒
+- メモリ保持は最大5件
+- 1つの言葉は最大3人に届く
+- 届いた人数上限に達した言葉は消える
+- 受け取れる人がいない場合、その言葉は保存しない
+- Enterで送信、Shift+Enterで改行
+- 複数行入力時は入力欄が広がる
+- 表示された言葉は選択、クリック、コピーしにくいUI
+- 音声入力はブラウザ対応時のみ
+- 自動読み上げはデフォルトOFF
 
-- No login
-- No persistent database
-- Japan-first sample UI
-- WebSocket updates only for active connected screens
-- A screen pauses after 30 minutes without activity
-- Paused screens disconnect and cannot receive words until the user continues
-- At most five words are kept in memory
-- A word is delivered to at most three active listeners
-- A word is removed after reaching its delivery limit
-- If no active listener exists, the word is not stored
-- Enter sends the current word; Shift+Enter keeps a line break
-- The composer expands as the user types multiple lines
-- Displayed words are not selectable, clickable, or copyable in the UI
-- Voice input uses the browser Speech Recognition API when available
-- Automatic voice playback is off by default
-- Browser-side translation is optional and off by default in this sample
+## 安全フィルタ
 
-## Safety Filters
+サーバー側で、リンク、リンクのようなドメイン、メールアドレス、IPアドレス、
+ローカルホスト、ファイルパス、実行/文書ファイル名、認証情報、個人識別情報、
+コマンド、注入攻撃に使われそうな文字列を拒否します。
 
-The server rejects links, link-like domains, email addresses, IP addresses,
-local hosts, file paths, executable/document file names, credentials, personal
-identifiers, commands, and injection-like text.
+## 放置停止の確認
 
-## Testing Idle Quickly
-
-The default idle pause is 30 minutes. For local testing, add `?idle=10` to pause
-after 10 seconds:
+標準では30分操作がないと停止します。ローカル確認では `?idle=10` を付けると
+10秒で停止します。
 
 ```text
 http://localhost:4173?idle=10
 ```
 
-## Run
+## 起動
 
 ```bash
 npm install
 npm run dev
 ```
 
-The client runs on `http://localhost:5173` and the WebSocket server runs on
-`http://localhost:4173`.
+クライアントは `http://localhost:5173`、WebSocketサーバーは
+`http://localhost:4173` で起動します。
 
-## Production
+## 本番風起動
 
 ```bash
 npm run build
 npm start
 ```
 
-The server serves the built files from `dist`.
+`npm start` は `dist` のビルド済みファイルを配信します。
 
-## Safety Note
+## 注意
 
-The app displays a startup notice telling users not to post personal data,
-secrets, passwords, business confidential information, or illegal or harmful
-content. This is product guidance, not legal advice.
+このアプリは、個人情報、機密情報、パスワード、業務秘密、違法または有害な
+内容を投稿しないよう利用者へ案内します。これはプロダクト上の注意であり、
+法的助言ではありません。

@@ -6,37 +6,38 @@ import { WebSocketServer } from 'ws'
 const PORT = Number(process.env.PORT ?? 4173)
 const MAX_WORDS = 5
 const MAX_DELIVERIES_PER_WORD = 3
+const RECEIVE_COOLDOWN_MS = 30_000
 const MAX_TEXT_LENGTH = 220
 const RATE_WINDOW_MS = 60_000
 const RATE_LIMIT = 3
 const SAFETY_RULES = [
   {
     code: 'link_blocked',
-    message: 'Links and link-like text cannot be sent.',
+    message: 'リンクやリンクのような文字列は送信できません。',
     pattern:
       /\b(?:https?|ftps?|file|data|blob|javascript|vbscript|chrome|edge|about|ws|wss|magnet|ipfs|smb|ssh|git):|www\.|(?:[a-z0-9-]+\.)+(?:com|net|org|jp|co|io|ai|app|dev|site|xyz|info|biz|gov|edu|tv|me|ly|gg|to|ru|cn|uk|us|de|fr|kr|sg|au|ca|br|in|id|th|vn|ph|tw|hk)\b/i,
   },
   {
     code: 'address_blocked',
-    message: 'Email addresses, IP addresses, and local hosts cannot be sent.',
+    message: 'メールアドレス、IPアドレス、ローカルホストは送信できません。',
     pattern:
       /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b|\b(?:\d{1,3}\.){3}\d{1,3}\b|\blocalhost\b|\b127\.0\.0\.1\b|\b0\.0\.0\.0\b|\[[0-9a-f:]{3,}\]/i,
   },
   {
     code: 'file_blocked',
-    message: 'File names, file paths, and executable file references cannot be sent.',
+    message: 'ファイル名、ファイルパス、実行ファイルは送信できません。',
     pattern:
       /(?:[a-z]:\\|\\\\|~\/|\/(?:etc|home|users?|var|tmp|root|private|mnt|volumes)\/|\.{1,2}[\\/]|[\\/][\w .-]+[\\/]|[\w -]+\.(?:exe|dll|bat|cmd|ps1|sh|bash|zsh|msi|apk|ipa|dmg|pkg|zip|rar|7z|tar|gz|pdf|docx?|xlsx?|pptx?|sqlite|db|pem|key|p12|pfx|env|ini|conf|config|json|yaml|yml|log)\b)/i,
   },
   {
     code: 'secret_blocked',
-    message: 'Secrets, credentials, keys, and personal identifiers cannot be sent.',
+    message: '秘密情報、認証情報、キー、個人識別情報は送信できません。',
     pattern:
       /\b(?:password|passwd|passcode|pin|otp|mfa|2fa|api[_-]?key|access[_-]?key|secret|token|bearer|jwt|oauth|cookie|session[_-]?id|private[_-]?key|ssh[_-]?key|recovery[_-]?code|seed[_-]?phrase|mnemonic|credit[_-]?card|card[_-]?number|cvv|cvc|iban|swift|routing[_-]?number|ssn|social[_-]?security|my[_-]?number|passport|driver'?s?[_-]?license)\b|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----/i,
   },
   {
     code: 'code_blocked',
-    message: 'Code, commands, and injection-like text cannot be sent.',
+    message: 'コード、コマンド、攻撃に使われる可能性がある文字列は送信できません。',
     pattern:
       /<\s*\/?\s*(?:script|iframe|object|embed|link|meta|img|svg|form|input|style)\b|on\w+\s*=|\b(?:eval|Function|setTimeout|setInterval|fetch|XMLHttpRequest|document\.cookie|localStorage|sessionStorage)\s*\(|\b(?:curl|wget|powershell|pwsh|cmd\.exe|bash|sh|python|perl|ruby|node|npm|npx|ssh|scp|sudo|chmod|chown|rm\s+-rf|del\s+\/|format\s+[a-z]:|reg\s+add|DROP\s+TABLE|UNION\s+SELECT|INSERT\s+INTO|DELETE\s+FROM)\b/i,
   },
@@ -60,6 +61,7 @@ app.get('/health', (_req, res) => {
     words: words.length,
     maxWords: MAX_WORDS,
     maxDeliveriesPerWord: MAX_DELIVERIES_PER_WORD,
+    receiveCooldownSeconds: RECEIVE_COOLDOWN_MS / 1000,
   })
 })
 
@@ -93,8 +95,6 @@ function publicWord(word) {
   return {
     id: word.id,
     text: word.text,
-    sourceLanguage: word.sourceLanguage,
-    targetLanguage: word.targetLanguage,
     country: word.country,
     createdAt: word.createdAt,
     deliveredCount: word.deliveredTo.size,
@@ -120,6 +120,7 @@ function sendSnapshot(ws) {
     serverTime: Date.now(),
     maxWords: MAX_WORDS,
     maxDeliveriesPerWord: MAX_DELIVERIES_PER_WORD,
+    receiveCooldownMs: RECEIVE_COOLDOWN_MS,
     activeListeners: countActiveListeners(),
     active: Boolean(client?.active),
   })
@@ -127,6 +128,7 @@ function sendSnapshot(ws) {
 
 function distributeAvailableWords() {
   removeFullyDeliveredWords()
+  const now = Date.now()
 
   for (const word of words) {
     if (word.deliveredTo.size >= MAX_DELIVERIES_PER_WORD) continue
@@ -135,9 +137,11 @@ function distributeAvailableWords() {
       if (!client.active) continue
       if (word.senderId === client.id) continue
       if (word.deliveredTo.has(client.id)) continue
+      if (now - client.lastReceivedAt < RECEIVE_COOLDOWN_MS) continue
       if (word.deliveredTo.size >= MAX_DELIVERIES_PER_WORD) break
 
       word.deliveredTo.add(client.id)
+      client.lastReceivedAt = now
       send(ws, {
         type: 'word',
         word: publicWord(word),
@@ -157,6 +161,7 @@ function broadcastStats() {
     serverTime: Date.now(),
     maxWords: MAX_WORDS,
     maxDeliveriesPerWord: MAX_DELIVERIES_PER_WORD,
+    receiveCooldownMs: RECEIVE_COOLDOWN_MS,
     activeListeners: countActiveListeners(),
     wordsWaiting: words.length,
   }
@@ -190,6 +195,7 @@ wss.on('connection', (ws, req) => {
     id: randomUUID(),
     country,
     active: true,
+    lastReceivedAt: 0,
   })
 
   sendSnapshot(ws)
@@ -200,7 +206,7 @@ wss.on('connection', (ws, req) => {
     try {
       payload = JSON.parse(raw.toString())
     } catch {
-      sendError(ws, 'bad_json', 'Message could not be read.')
+      sendError(ws, 'bad_json', 'メッセージを読み取れませんでした。')
       return
     }
 
@@ -209,24 +215,25 @@ wss.on('connection', (ws, req) => {
 
     if (payload?.type === 'presence') {
       client.active = Boolean(payload.active)
+      if (client.active && !client.lastReceivedAt) client.lastReceivedAt = 0
       sendSnapshot(ws)
       distributeAvailableWords()
       return
     }
 
     if (payload?.type !== 'post') {
-      sendError(ws, 'unknown_type', 'Unsupported message type.')
+      sendError(ws, 'unknown_type', '未対応のメッセージ形式です。')
       return
     }
 
     if (isRateLimited(client.id)) {
-      sendError(ws, 'rate_limited', 'Please wait a moment before sending more words.')
+      sendError(ws, 'rate_limited', '連続送信を避けるため、少し待ってください。')
       return
     }
 
     const text = sanitizeText(payload.text)
     if (!text) {
-      sendError(ws, 'empty_text', 'Write a word before sending.')
+      sendError(ws, 'empty_text', '送信する前に言葉を入力してください。')
       return
     }
 
@@ -237,10 +244,13 @@ wss.on('connection', (ws, req) => {
     }
 
     const recipients = [...clients.values()].filter(
-      (candidate) => candidate.active && candidate.id !== client.id,
+      (candidate) =>
+        candidate.active &&
+        candidate.id !== client.id &&
+        Date.now() - candidate.lastReceivedAt >= RECEIVE_COOLDOWN_MS,
     )
     if (recipients.length === 0) {
-      sendError(ws, 'no_active_listeners', 'No active listeners are here right now.')
+      sendError(ws, 'no_active_listeners', '今は受け取れる人がいません。')
       return
     }
 
@@ -250,8 +260,6 @@ wss.on('connection', (ws, req) => {
       {
         id: randomUUID(),
         text,
-        sourceLanguage: sanitizeText(payload.sourceLanguage || 'auto') || 'auto',
-        targetLanguage: sanitizeText(payload.targetLanguage || 'auto') || 'auto',
         country: sanitizeText(payload.country || country) || 'unknown',
         createdAt: now,
         senderId: client.id,
