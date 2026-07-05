@@ -66,10 +66,50 @@ type SpeechRecognitionLike = {
 
 type SpeechRecognitionConstructor = new () => SpeechRecognitionLike
 
+type TranslationStatus = 'idle' | 'translated' | 'unavailable' | 'failed'
+
+type DisplayWord = BridgeWord & {
+  displayText: string
+  translationStatus: TranslationStatus
+}
+
+type TranslatorOptions = {
+  sourceLanguage: string
+  targetLanguage: string
+}
+
+type TranslatorAvailability = 'available' | 'downloadable' | 'downloading' | 'unavailable' | 'readily' | 'after-download' | 'no'
+
+type TranslatorLike = {
+  translate: (input: string) => Promise<string>
+}
+
+type TranslatorConstructor = {
+  availability?: (options: TranslatorOptions) => Promise<TranslatorAvailability>
+  create: (options: TranslatorOptions) => Promise<TranslatorLike>
+}
+
+type LanguageDetection = {
+  detectedLanguage?: string
+  language?: string
+  confidence?: number
+}
+
+type LanguageDetectorLike = {
+  detect: (input: string) => Promise<LanguageDetection[]>
+}
+
+type LanguageDetectorConstructor = {
+  availability?: () => Promise<TranslatorAvailability>
+  create: () => Promise<LanguageDetectorLike>
+}
+
 declare global {
   interface Window {
     SpeechRecognition?: SpeechRecognitionConstructor
     webkitSpeechRecognition?: SpeechRecognitionConstructor
+    Translator?: TranslatorConstructor
+    LanguageDetector?: LanguageDetectorConstructor
   }
 }
 
@@ -101,7 +141,9 @@ const TEXT = {
   send: '\u9001\u4fe1',
   start: '\u7406\u89e3\u3057\u3066\u306f\u3058\u3081\u308b',
   statusConnecting: '\u63a5\u7d9a\u4e2d',
-  tagline: '\u8a00\u8449\u306f\u5c11\u3057\u3060\u3051\u5c4a\u3044\u3066\u3001\u9759\u304b\u306b\u6d88\u3048\u308b',
+  tagline: '\u8ab0\u304b\u306b\u5c4a\u3044\u3066\u3001\u305d\u3063\u3068\u6d88\u3048\u308b',
+  translateOff: '\u7ffb\u8a33\u30aa\u30d5',
+  translateOn: '\u7ffb\u8a33\u30aa\u30f3',
   takeOver: '\u3053\u306e\u30bf\u30d6\u3067\u4f7f\u3046',
   voice: '\u97f3\u58f0',
   voiceInputStopped: '\u97f3\u58f0\u5165\u529b\u304c\u505c\u6b62\u3057\u307e\u3057\u305f\u3002',
@@ -147,6 +189,79 @@ function getRegion() {
   return locale.region || 'JP'
 }
 
+function normalizeLanguage(language: string) {
+  return (language || 'ja').toLowerCase().split('-')[0] || 'ja'
+}
+
+function getTargetLanguage() {
+  return normalizeLanguage(navigator.language || 'ja-JP')
+}
+
+function inferLanguage(value: string) {
+  if (/[\u3040-\u30ff]/.test(value)) return 'ja'
+  if (/[\uac00-\ud7af]/.test(value)) return 'ko'
+  if (/[\u4e00-\u9fff]/.test(value)) return 'zh'
+  if (/[а-яё]/i.test(value)) return 'ru'
+  if (/[ぁ-んァ-ン]/.test(value)) return 'ja'
+  return 'en'
+}
+
+function isTranslationUnavailable(availability?: TranslatorAvailability) {
+  return availability === 'no' || availability === 'unavailable'
+}
+
+async function detectLanguage(value: string) {
+  const Detector = window.LanguageDetector
+  if (!Detector) return inferLanguage(value)
+
+  try {
+    const availability = Detector.availability ? await Detector.availability() : 'available'
+    if (isTranslationUnavailable(availability)) return inferLanguage(value)
+
+    const detector = await Detector.create()
+    const detections = await detector.detect(value)
+    const best = detections
+      .filter((detection) => detection.detectedLanguage || detection.language)
+      .sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0))[0]
+    return normalizeLanguage(best?.detectedLanguage || best?.language || inferLanguage(value))
+  } catch {
+    return inferLanguage(value)
+  }
+}
+
+async function translateForDisplay(value: string, targetLanguage: string): Promise<{ text: string; status: TranslationStatus }> {
+  const Translator = window.Translator
+  if (!Translator) return { text: value, status: 'unavailable' }
+
+  try {
+    const sourceLanguage = await detectLanguage(value)
+    if (sourceLanguage === targetLanguage) return { text: value, status: 'idle' }
+
+    const options = { sourceLanguage, targetLanguage }
+    const availability = Translator.availability ? await Translator.availability(options) : 'available'
+    if (isTranslationUnavailable(availability)) return { text: value, status: 'unavailable' }
+
+    const translator = await Translator.create(options)
+    const translated = (await translator.translate(value)).trim()
+    return { text: translated || value, status: translated ? 'translated' : 'failed' }
+  } catch {
+    return { text: value, status: 'failed' }
+  }
+}
+
+function toSpeechLocale(language: string) {
+  const locales: Record<string, string> = {
+    en: 'en-US',
+    es: 'es-ES',
+    fr: 'fr-FR',
+    ja: 'ja-JP',
+    ko: 'ko-KR',
+    ru: 'ru-RU',
+    zh: 'zh-CN',
+  }
+  return locales[language] || navigator.language || 'ja-JP'
+}
+
 function wsUrl() {
   const isDev = location.port === '5173'
   const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -183,14 +298,17 @@ function isActiveTabStale() {
 
 function App() {
   const [words, setWords] = useState<BridgeWord[]>([])
+  const [displayWords, setDisplayWords] = useState<DisplayWord[]>([])
   const [text, setText] = useState('')
   const [activeListeners, setActiveListeners] = useState(0)
   const [connected, setConnected] = useState(false)
   const [paused, setPaused] = useState(false)
   const [secondaryTab, setSecondaryTab] = useState(false)
   const [error, setError] = useState('')
+  const [displayError, setDisplayError] = useState('')
   const [accepted, setAccepted] = useState(() => localStorage.getItem('wordbridge.accepted') === 'yes')
   const [listening, setListening] = useState(false)
+  const [translationEnabled, setTranslationEnabled] = useState(true)
   const [voicePlayback, setVoicePlayback] = useState(false)
   const socketRef = useRef<WebSocket | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
@@ -200,10 +318,11 @@ function App() {
   const tabIdRef = useRef(crypto.randomUUID())
 
   const region = getRegion()
+  const targetLanguage = useMemo(getTargetLanguage, [])
   const speechRecognitionAvailable = Boolean(getSpeechRecognition())
   const speechSynthesisAvailable = 'speechSynthesis' in window
   const safetyBlock = getSafetyBlock(text)
-  const hasWords = words.length > 0
+  const hasWords = displayWords.length > 0
   const inactive = paused || secondaryTab
 
   const statusText = useMemo(() => {
@@ -347,16 +466,80 @@ function App() {
   })
 
   useEffect(() => {
+    let cancelled = false
+
+    async function updateDisplayWords() {
+      if (!translationEnabled || !words.length) {
+        const nextWords = words.map((word) => ({
+          ...word,
+          displayText: word.text,
+          translationStatus: 'idle' as const,
+        }))
+        if (!cancelled) {
+          setDisplayWords(
+            nextWords,
+          )
+        }
+        return
+      }
+
+      const nextWords = await Promise.all(
+        words.map(async (word) => {
+          const translated = await translateForDisplay(word.text, targetLanguage)
+          return {
+            ...word,
+            displayText: translated.text,
+            translationStatus: translated.status,
+          }
+        }),
+      )
+
+      if (!cancelled) setDisplayWords(nextWords)
+    }
+
+    updateDisplayWords()
+
+    return () => {
+      cancelled = true
+    }
+  }, [targetLanguage, translationEnabled, words])
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function updateDisplayError() {
+      if (!error) {
+        if (!cancelled) setDisplayError('')
+        return
+      }
+
+      if (!translationEnabled) {
+        if (!cancelled) setDisplayError(error)
+        return
+      }
+
+      const translated = await translateForDisplay(error, targetLanguage)
+      if (!cancelled) setDisplayError(translated.text)
+    }
+
+    updateDisplayError()
+
+    return () => {
+      cancelled = true
+    }
+  }, [error, targetLanguage, translationEnabled])
+
+  useEffect(() => {
     if (!voicePlayback || !speechSynthesisAvailable) return
 
-    for (const word of words) {
+    for (const word of displayWords) {
       if (spokenIdsRef.current.has(word.id)) continue
       spokenIdsRef.current.add(word.id)
-      const utterance = new SpeechSynthesisUtterance(word.text)
-      utterance.lang = 'ja-JP'
+      const utterance = new SpeechSynthesisUtterance(word.displayText)
+      utterance.lang = toSpeechLocale(targetLanguage)
       window.speechSynthesis.speak(utterance)
     }
-  }, [speechSynthesisAvailable, voicePlayback, words])
+  }, [displayWords, speechSynthesisAvailable, targetLanguage, voicePlayback])
 
   useEffect(() => {
     const activeIds = new Set(words.map((word) => word.id))
@@ -380,6 +563,7 @@ function App() {
   function continueBridge() {
     setPaused(false)
     setWords([])
+    setDisplayWords([])
     if (readActiveTab()?.id !== tabIdRef.current && !isActiveTabStale()) {
       setSecondaryTab(true)
       return
@@ -523,6 +707,15 @@ function App() {
           </div>
           <div className="top-actions" aria-label="WordBridge controls">
             <button
+              className={translationEnabled ? 'top-icon active' : 'top-icon'}
+              type="button"
+              onClick={() => setTranslationEnabled((value) => !value)}
+              title={translationEnabled ? TEXT.translateOn : TEXT.translateOff}
+              aria-pressed={translationEnabled}
+            >
+              Aa
+            </button>
+            <button
               className={voicePlayback ? 'top-icon active' : 'top-icon'}
               type="button"
               disabled={!speechSynthesisAvailable}
@@ -539,9 +732,9 @@ function App() {
       <section className="stage" aria-label="\u5c4a\u3044\u305f\u8a00\u8449">
         {hasWords ? (
           <div className="word-stream">
-            {words.map((word) => (
+            {displayWords.map((word) => (
               <article className="word-item" key={word.id} tabIndex={-1} aria-label="\u5c4a\u3044\u305f\u8a00\u8449">
-                <p>{word.text}</p>
+                <p>{word.displayText}</p>
                 <div className="word-meta">
                   <span>{word.country || 'JP'}</span>
                   <span>
@@ -593,9 +786,9 @@ function App() {
             {TEXT.send}
           </button>
         </div>
-        {error && (
+        {displayError && (
           <div className="composer-footer">
-            <span className="error">{error}</span>
+            <span className="error">{displayError}</span>
           </div>
         )}
       </form>
