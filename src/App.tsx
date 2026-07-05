@@ -74,30 +74,64 @@ declare global {
 }
 
 const DEFAULT_IDLE_TIMEOUT_MS = 30 * 60 * 1000
+const HEARTBEAT_MS = 2000
+const ACTIVE_TAB_STALE_MS = 7000
+const ACTIVE_TAB_KEY = 'wordbridge.activeTab'
 const MAX_LOCAL_WORDS = 5
+const TEXT = {
+  addressBlocked: '\u30e1\u30fc\u30eb\u30a2\u30c9\u30ec\u30b9\u3001IP\u30a2\u30c9\u30ec\u30b9\u3001\u30ed\u30fc\u30ab\u30eb\u30db\u30b9\u30c8\u306f\u9001\u4fe1\u3067\u304d\u307e\u305b\u3093\u3002',
+  appNotice: '\u3053\u3053\u306f\u516c\u958b\u306b\u8fd1\u3044\u8a00\u8449\u306e\u6d41\u308c\u3067\u3059\u3002\u500b\u4eba\u60c5\u5831\u3001\u6a5f\u5bc6\u60c5\u5831\u3001\u30d1\u30b9\u30ef\u30fc\u30c9\u3001\u696d\u52d9\u79d8\u5bc6\u3001\u9055\u6cd5\u307e\u305f\u306f\u6709\u5bb3\u306a\u5185\u5bb9\u306f\u5165\u529b\u3057\u306a\u3044\u3067\u304f\u3060\u3055\u3044\u3002',
+  beforeUse: 'WordBridge\u3092\u4f7f\u3046\u524d\u306b',
+  codeBlocked: '\u30b3\u30fc\u30c9\u3001\u30b3\u30de\u30f3\u30c9\u3001\u653b\u6483\u306b\u4f7f\u308f\u308c\u308b\u53ef\u80fd\u6027\u304c\u3042\u308b\u6587\u5b57\u5217\u306f\u9001\u4fe1\u3067\u304d\u307e\u305b\u3093\u3002',
+  continue: '\u7d9a\u3051\u308b',
+  duplicateBody: '\u540c\u3058\u30d6\u30e9\u30a6\u30b6\u306e\u5225\u30bf\u30d6\u304c\u53d7\u4fe1\u4e2d\u3067\u3059\u3002\u901a\u4fe1\u3092\u5897\u3084\u3055\u306a\u3044\u305f\u3081\u3001\u3053\u306e\u30bf\u30d6\u3067\u306f\u53d7\u4fe1\u3092\u505c\u6b62\u3057\u3066\u3044\u307e\u3059\u3002',
+  duplicateEyebrow: '\u8907\u6570\u30bf\u30d6\u3092\u691c\u51fa',
+  duplicateTitle: '\u5225\u306e\u30bf\u30d6\u3067\u63a5\u7d9a\u4e2d\u3067\u3059',
+  emptyBody: '\u767a\u8a00\u3057\u3066\u3044\u306a\u304f\u3066\u3082\u53d7\u4fe1\u3067\u304d\u307e\u3059\u3002\u540c\u3058\u753b\u9762\u306b\u77ed\u6642\u9593\u3067\u9023\u7d9a\u3067\u306f\u5c4a\u304b\u306a\u3044\u8a2d\u8a08\u3067\u3059\u3002',
+  emptyTitle: '\u3069\u3093\u306a\u8a00\u8449\u304c\u5c4a\u304f\u3067\u3057\u3087\u3046\uff1f',
+  fileBlocked: '\u30d5\u30a1\u30a4\u30eb\u540d\u3001\u30d5\u30a1\u30a4\u30eb\u30d1\u30b9\u3001\u5b9f\u884c\u30d5\u30a1\u30a4\u30eb\u306f\u9001\u4fe1\u3067\u304d\u307e\u305b\u3093\u3002',
+  idleBody: '\u3057\u3070\u3089\u304f\u64cd\u4f5c\u304c\u306a\u304b\u3063\u305f\u305f\u3081\u3001\u8a00\u8449\u306e\u53d7\u4fe1\u3092\u6b62\u3081\u3066\u3044\u307e\u3059\u3002\u7d9a\u3051\u308b\u307e\u3067\u3001\u3053\u306e\u753b\u9762\u306b\u306f\u65b0\u3057\u3044\u8a00\u8449\u306f\u5c4a\u304d\u307e\u305b\u3093\u3002',
+  idleEyebrow: '\u53d7\u4fe1\u3092\u4e00\u6642\u505c\u6b62\u3057\u307e\u3057\u305f',
+  idleTitle: '\u307e\u3060\u898b\u3066\u3044\u307e\u3059\u304b\uff1f',
+  inputPaused: '\u53d7\u4fe1\u3092\u4e00\u6642\u505c\u6b62\u4e2d\u3067\u3059...',
+  inputPlaceholder: '\u8a00\u8449\u3092\u9001\u308b...',
+  linkBlocked: '\u30ea\u30f3\u30af\u3084\u30ea\u30f3\u30af\u306e\u3088\u3046\u306a\u6587\u5b57\u5217\u306f\u9001\u4fe1\u3067\u304d\u307e\u305b\u3093\u3002',
+  noticeEyebrow: '\u56fd\u5185\u5411\u3051\u30b5\u30f3\u30d7\u30eb',
+  paused: '\u4e00\u6642\u505c\u6b62\u4e2d',
+  secretBlocked: '\u79d8\u5bc6\u60c5\u5831\u3001\u8a8d\u8a3c\u60c5\u5831\u3001\u30ad\u30fc\u3001\u500b\u4eba\u8b58\u5225\u60c5\u5831\u306f\u9001\u4fe1\u3067\u304d\u307e\u305b\u3093\u3002',
+  send: '\u9001\u4fe1',
+  start: '\u7406\u89e3\u3057\u3066\u306f\u3058\u3081\u308b',
+  statusConnecting: '\u63a5\u7d9a\u4e2d',
+  tagline: '\u8a00\u8449\u306f\u5c11\u3057\u3060\u3051\u5c4a\u3044\u3066\u3001\u9759\u304b\u306b\u6d88\u3048\u308b',
+  takeOver: '\u3053\u306e\u30bf\u30d6\u3067\u4f7f\u3046',
+  voice: '\u97f3\u58f0',
+  voiceInputStopped: '\u97f3\u58f0\u5165\u529b\u304c\u505c\u6b62\u3057\u307e\u3057\u305f\u3002',
+  voiceInputUnsupported: '\u3053\u306e\u30d6\u30e9\u30a6\u30b6\u3067\u306f\u97f3\u58f0\u5165\u529b\u3092\u5229\u7528\u3067\u304d\u307e\u305b\u3093\u3002',
+}
+
 const SAFETY_RULES = [
   {
-    message: 'リンクやリンクのような文字列は送信できません。',
+    message: TEXT.linkBlocked,
     pattern:
       /\b(?:https?|ftps?|file|data|blob|javascript|vbscript|chrome|edge|about|ws|wss|magnet|ipfs|smb|ssh|git):|www\.|(?:[a-z0-9-]+\.)+(?:com|net|org|jp|co|io|ai|app|dev|site|xyz|info|biz|gov|edu|tv|me|ly|gg|to|ru|cn|uk|us|de|fr|kr|sg|au|ca|br|in|id|th|vn|ph|tw|hk)\b/i,
   },
   {
-    message: 'メールアドレス、IPアドレス、ローカルホストは送信できません。',
+    message: TEXT.addressBlocked,
     pattern:
       /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b|\b(?:\d{1,3}\.){3}\d{1,3}\b|\blocalhost\b|\b127\.0\.0\.1\b|\b0\.0\.0\.0\b|\[[0-9a-f:]{3,}\]/i,
   },
   {
-    message: 'ファイル名、ファイルパス、実行ファイルは送信できません。',
+    message: TEXT.fileBlocked,
     pattern:
       /(?:[a-z]:\\|\\\\|~\/|\/(?:etc|home|users?|var|tmp|root|private|mnt|volumes)\/|\.{1,2}[\\/]|[\\/][\w .-]+[\\/]|[\w -]+\.(?:exe|dll|bat|cmd|ps1|sh|bash|zsh|msi|apk|ipa|dmg|pkg|zip|rar|7z|tar|gz|pdf|docx?|xlsx?|pptx?|sqlite|db|pem|key|p12|pfx|env|ini|conf|config|json|yaml|yml|log)\b)/i,
   },
   {
-    message: '秘密情報、認証情報、キー、個人識別情報は送信できません。',
+    message: TEXT.secretBlocked,
     pattern:
       /\b(?:password|passwd|passcode|pin|otp|mfa|2fa|api[_-]?key|access[_-]?key|secret|token|bearer|jwt|oauth|cookie|session[_-]?id|private[_-]?key|ssh[_-]?key|recovery[_-]?code|seed[_-]?phrase|mnemonic|credit[_-]?card|card[_-]?number|cvv|cvc|iban|swift|routing[_-]?number|ssn|social[_-]?security|my[_-]?number|passport|driver'?s?[_-]?license)\b|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----/i,
   },
   {
-    message: 'コード、コマンド、攻撃に使われる可能性がある文字列は送信できません。',
+    message: TEXT.codeBlocked,
     pattern:
       /<\s*\/?\s*(?:script|iframe|object|embed|link|meta|img|svg|form|input|style)\b|on\w+\s*=|\b(?:eval|Function|setTimeout|setInterval|fetch|XMLHttpRequest|document\.cookie|localStorage|sessionStorage)\s*\(|\b(?:curl|wget|powershell|pwsh|cmd\.exe|bash|sh|python|perl|ruby|node|npm|npx|ssh|scp|sudo|chmod|chown|rm\s+-rf|del\s+\/|format\s+[a-z]:|reg\s+add|DROP\s+TABLE|UNION\s+SELECT|INSERT\s+INTO|DELETE\s+FROM)\b/i,
   },
@@ -129,12 +163,32 @@ function getSpeechRecognition() {
   return window.SpeechRecognition || window.webkitSpeechRecognition
 }
 
+function readActiveTab() {
+  try {
+    return JSON.parse(localStorage.getItem(ACTIVE_TAB_KEY) || 'null') as
+      | { id: string; updatedAt: number }
+      | null
+  } catch {
+    return null
+  }
+}
+
+function writeActiveTab(id: string) {
+  localStorage.setItem(ACTIVE_TAB_KEY, JSON.stringify({ id, updatedAt: Date.now() }))
+}
+
+function isActiveTabStale() {
+  const activeTab = readActiveTab()
+  return !activeTab || Date.now() - activeTab.updatedAt > ACTIVE_TAB_STALE_MS
+}
+
 function App() {
   const [words, setWords] = useState<BridgeWord[]>([])
   const [text, setText] = useState('')
   const [activeListeners, setActiveListeners] = useState(0)
   const [connected, setConnected] = useState(false)
   const [paused, setPaused] = useState(false)
+  const [secondaryTab, setSecondaryTab] = useState(false)
   const [error, setError] = useState('')
   const [accepted, setAccepted] = useState(() => localStorage.getItem('wordbridge.accepted') === 'yes')
   const [listening, setListening] = useState(false)
@@ -144,18 +198,21 @@ function App() {
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null)
   const spokenIdsRef = useRef(new Set<string>())
   const idleTimerRef = useRef<number | null>(null)
+  const tabIdRef = useRef(crypto.randomUUID())
 
   const region = getRegion()
   const speechRecognitionAvailable = Boolean(getSpeechRecognition())
   const speechSynthesisAvailable = 'speechSynthesis' in window
   const safetyBlock = getSafetyBlock(text)
   const hasWords = words.length > 0
+  const inactive = paused || secondaryTab
 
   const statusText = useMemo(() => {
-    if (paused) return '一時停止中'
-    if (!connected) return '接続中'
-    return `${activeListeners}人が受信中`
-  }, [activeListeners, connected, paused])
+    if (secondaryTab) return '\u5225\u30bf\u30d6\u3067\u63a5\u7d9a\u4e2d'
+    if (paused) return TEXT.paused
+    if (!connected) return TEXT.statusConnecting
+    return `${activeListeners}\u4eba\u304c\u53d7\u4fe1\u4e2d`
+  }, [activeListeners, connected, paused, secondaryTab])
 
   function disconnect() {
     socketRef.current?.close()
@@ -169,7 +226,7 @@ function App() {
   }
 
   function resetIdleTimer() {
-    if (paused) return
+    if (inactive) return
     scheduleIdleTimer()
   }
 
@@ -179,6 +236,7 @@ function App() {
   }
 
   function connect() {
+    if (secondaryTab || paused) return
     if (socketRef.current?.readyState === WebSocket.OPEN) return
 
     const socket = new WebSocket(wsUrl())
@@ -215,15 +273,60 @@ function App() {
     })
   }
 
-  useEffect(() => {
+  function becomePrimaryTab() {
+    writeActiveTab(tabIdRef.current)
+    setSecondaryTab(false)
+    setPaused(false)
     connect()
-    resetIdleTimer()
+    scheduleIdleTimer()
+  }
+
+  function becomeSecondaryTab() {
+    setSecondaryTab(true)
+    setPaused(false)
+    disconnect()
+  }
+
+  useEffect(() => {
+    const tabId = tabIdRef.current
+
+    if (isActiveTabStale() || readActiveTab()?.id === tabId) {
+      becomePrimaryTab()
+    } else {
+      becomeSecondaryTab()
+    }
+
+    const heartbeat = window.setInterval(() => {
+      const activeTab = readActiveTab()
+      if (activeTab?.id === tabIdRef.current && !paused) {
+        writeActiveTab(tabIdRef.current)
+        return
+      }
+      if (secondaryTab && isActiveTabStale()) {
+        becomePrimaryTab()
+      }
+    }, HEARTBEAT_MS)
+
+    function onStorage(event: StorageEvent) {
+      if (event.key !== ACTIVE_TAB_KEY) return
+      const activeTab = readActiveTab()
+      if (activeTab?.id && activeTab.id !== tabId) {
+        becomeSecondaryTab()
+      }
+    }
+
+    window.addEventListener('storage', onStorage)
     return () => {
+      window.clearInterval(heartbeat)
+      window.removeEventListener('storage', onStorage)
       if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current)
+      if (readActiveTab()?.id === tabId) {
+        localStorage.removeItem(ACTIVE_TAB_KEY)
+      }
       disconnect()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [paused, secondaryTab])
 
   useEffect(() => {
     const wakeEvents = ['pointerdown', 'pointermove', 'keydown', 'scroll', 'touchstart']
@@ -232,7 +335,7 @@ function App() {
     }
 
     function onVisibilityChange() {
-      if (document.hidden) pauseForIdle()
+      if (!document.hidden) resetIdleTimer()
     }
     document.addEventListener('visibilitychange', onVisibilityChange)
 
@@ -278,8 +381,11 @@ function App() {
   function continueBridge() {
     setPaused(false)
     setWords([])
-    connect()
-    scheduleIdleTimer()
+    if (readActiveTab()?.id !== tabIdRef.current && !isActiveTabStale()) {
+      setSecondaryTab(true)
+      return
+    }
+    becomePrimaryTab()
   }
 
   function updateText(value: string) {
@@ -294,7 +400,7 @@ function App() {
 
   function toggleListening() {
     if (!speechRecognitionAvailable) {
-      setError('このブラウザでは音声入力を利用できません。')
+      setError(TEXT.voiceInputUnsupported)
       return
     }
 
@@ -321,7 +427,7 @@ function App() {
     recognition.onend = () => setListening(false)
     recognition.onerror = () => {
       setListening(false)
-      setError('音声入力が停止しました。')
+      setError(TEXT.voiceInputStopped)
     }
     recognitionRef.current = recognition
     recognition.start()
@@ -329,7 +435,7 @@ function App() {
   }
 
   function sendCurrentWord() {
-    if (paused) return
+    if (inactive) return
     const cleanText = text.trim()
     const block = getSafetyBlock(cleanText)
     if (block) {
@@ -370,15 +476,12 @@ function App() {
       {!accepted && (
         <section className="notice" aria-labelledby="notice-title">
           <div>
-            <p className="eyebrow">国内向けサンプル</p>
-            <h1 id="notice-title">WordBridgeを使う前に</h1>
-            <p>
-              ここは公開に近い言葉の流れです。個人情報、機密情報、パスワード、
-              業務秘密、違法または有害な内容は入力しないでください。
-            </p>
+            <p className="eyebrow">{TEXT.noticeEyebrow}</p>
+            <h1 id="notice-title">{TEXT.beforeUse}</h1>
+            <p>{TEXT.appNotice}</p>
           </div>
           <button type="button" onClick={acceptNotice}>
-            理解してはじめる
+            {TEXT.start}
           </button>
         </section>
       )}
@@ -386,14 +489,24 @@ function App() {
       {paused && (
         <section className="idle-modal" aria-labelledby="idle-title" role="dialog" aria-modal="true">
           <div>
-            <p className="eyebrow">受信を一時停止しました</p>
-            <h2 id="idle-title">まだ見ていますか？</h2>
-            <p>
-              しばらく操作がなかったため、言葉の受信を止めています。
-              続けるまで、この画面には新しい言葉は届きません。
-            </p>
+            <p className="eyebrow">{TEXT.idleEyebrow}</p>
+            <h2 id="idle-title">{TEXT.idleTitle}</h2>
+            <p>{TEXT.idleBody}</p>
             <button type="button" onClick={continueBridge}>
-              続ける
+              {TEXT.continue}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {secondaryTab && (
+        <section className="idle-modal" aria-labelledby="duplicate-title" role="dialog" aria-modal="true">
+          <div>
+            <p className="eyebrow">{TEXT.duplicateEyebrow}</p>
+            <h2 id="duplicate-title">{TEXT.duplicateTitle}</h2>
+            <p>{TEXT.duplicateBody}</p>
+            <button type="button" onClick={becomePrimaryTab}>
+              {TEXT.takeOver}
             </button>
           </div>
         </section>
@@ -402,11 +515,11 @@ function App() {
       <header className="topbar">
         <div>
           <p className="brand">WordBridge</p>
-          <p className="tagline">言葉は少しだけ届いて、静かに消える</p>
+          <p className="tagline">{TEXT.tagline}</p>
         </div>
         <div className="top-right">
           <div className="live-status" aria-live="polite">
-            <span className={connected && !paused ? 'dot online' : 'dot'} />
+            <span className={connected && !inactive ? 'dot online' : 'dot'} />
             {statusText}
           </div>
           <div className="top-actions" aria-label="WordBridge controls">
@@ -415,7 +528,7 @@ function App() {
               type="button"
               disabled={!speechSynthesisAvailable}
               onClick={() => setVoicePlayback((value) => !value)}
-              title={voicePlayback ? '自動読み上げオン' : '自動読み上げオフ'}
+              title={voicePlayback ? '\u81ea\u52d5\u8aad\u307f\u4e0a\u3052\u30aa\u30f3' : '\u81ea\u52d5\u8aad\u307f\u4e0a\u3052\u30aa\u30d5'}
               aria-pressed={voicePlayback}
             >
               )))
@@ -424,16 +537,16 @@ function App() {
         </div>
       </header>
 
-      <section className="stage" aria-label="届いた言葉">
+      <section className="stage" aria-label="\u5c4a\u3044\u305f\u8a00\u8449">
         {hasWords ? (
           <div className="word-stream">
             {words.map((word) => (
-              <article className="word-item" key={word.id} tabIndex={-1} aria-label="届いた言葉">
+              <article className="word-item" key={word.id} tabIndex={-1} aria-label="\u5c4a\u3044\u305f\u8a00\u8449">
                 <p>{word.text}</p>
                 <div className="word-meta">
                   <span>{word.country || 'JP'}</span>
                   <span>
-                    {word.deliveredCount}/{word.maxDeliveries}人に届きました
+                    {word.deliveredCount}/{word.maxDeliveries}\u4eba\u306b\u5c4a\u304d\u307e\u3057\u305f
                   </span>
                 </div>
               </article>
@@ -441,22 +554,22 @@ function App() {
           </div>
         ) : (
           <div className="empty-state">
-            <h1>どんな言葉が届くでしょう？</h1>
-            <p>発言していなくても受信できます。同じ画面に連続では届きにくい設計です。</p>
+            <h1>{TEXT.emptyTitle}</h1>
+            <p>{TEXT.emptyBody}</p>
           </div>
         )}
       </section>
 
-      <form className="composer" onSubmit={submit} aria-label="言葉を送る">
+      <form className="composer" onSubmit={submit} aria-label="\u8a00\u8449\u3092\u9001\u308b">
         <div className="composer-main">
           <textarea
             ref={textareaRef}
             id="word-input"
             maxLength={220}
             value={text}
-            placeholder={paused ? '受信を一時停止中です...' : '言葉を送る...'}
+            placeholder={inactive ? TEXT.inputPaused : TEXT.inputPlaceholder}
             rows={1}
-            disabled={paused}
+            disabled={inactive}
             onChange={(event) => updateText(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey) {
@@ -468,18 +581,18 @@ function App() {
           <button
             className={listening ? 'icon-button active' : 'icon-button'}
             type="button"
-            disabled={paused || !speechRecognitionAvailable}
+            disabled={inactive || !speechRecognitionAvailable}
             onClick={toggleListening}
-            title={speechRecognitionAvailable ? '音声入力' : '音声入力は利用できません'}
+            title={speechRecognitionAvailable ? '\u97f3\u58f0\u5165\u529b' : '\u97f3\u58f0\u5165\u529b\u306f\u5229\u7528\u3067\u304d\u307e\u305b\u3093'}
           >
-            音声
+            {TEXT.voice}
           </button>
           <button
             className="send-button"
             type="submit"
-            disabled={paused || !connected || !text.trim() || Boolean(safetyBlock)}
+            disabled={inactive || !connected || !text.trim() || Boolean(safetyBlock)}
           >
-            送信
+            {TEXT.send}
           </button>
         </div>
         {error && (
