@@ -615,8 +615,13 @@ function App() {
       setError(TEXT.voiceInputStopped)
     }
     recognitionRef.current = recognition
-    recognition.start()
     setListening(true)
+    try {
+      recognition.start()
+    } catch {
+      setListening(false)
+      setError(TEXT.voiceInputStopped)
+    }
   }
 
   function sendCurrentWord() {
@@ -792,7 +797,7 @@ function App() {
             }
             aria-pressed={listening}
           >
-            <span className="mic-glyph" aria-hidden="true" />
+            <span className={listening ? 'stop-glyph' : 'mic-glyph'} aria-hidden="true" />
             <span className="mic-live-dot" aria-hidden="true" />
           </button>
           <button

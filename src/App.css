@@ -264,6 +264,14 @@ button {
   transform: translateX(-50%);
 }
 
+.stop-glyph {
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  background: #f54e5a;
+  box-shadow: 0 0 0 1px rgba(245, 78, 90, 0.4);
+}
+
 .mic-live-dot {
   position: absolute;
   right: 8px;
