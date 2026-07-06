@@ -201,6 +201,9 @@ button {
 }
 
 .icon-button {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
   min-width: 54px;
   padding: 0 14px;
   color: #f7f7f2;
@@ -210,6 +213,84 @@ button {
 .icon-button.active {
   color: #101010;
   background: #f7f7f2;
+}
+
+.mic-button {
+  width: 54px;
+  padding: 0;
+  overflow: visible;
+}
+
+.mic-button.listening::before {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border: 1px solid rgba(245, 78, 90, 0.75);
+  border-radius: 999px;
+  animation: listen-pulse 1.2s ease-out infinite;
+}
+
+.mic-glyph {
+  position: relative;
+  width: 16px;
+  height: 22px;
+  border: 2px solid currentColor;
+  border-radius: 999px;
+}
+
+.mic-glyph::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  width: 18px;
+  height: 10px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  border-left: 2px solid currentColor;
+  border-radius: 0 0 12px 12px;
+  transform: translateX(-50%);
+}
+
+.mic-glyph::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -14px;
+  width: 2px;
+  height: 7px;
+  background: currentColor;
+  border-radius: 999px;
+  transform: translateX(-50%);
+}
+
+.mic-live-dot {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #f54e5a;
+  box-shadow: 0 0 0 3px rgba(245, 78, 90, 0.18);
+  opacity: 0;
+  transform: scale(0.8);
+}
+
+.mic-button.listening .mic-live-dot {
+  opacity: 1;
+  transform: scale(1);
+}
+
+@keyframes listen-pulse {
+  0% {
+    opacity: 0.8;
+    transform: scale(0.95);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.18);
+  }
 }
 
 .send-button {

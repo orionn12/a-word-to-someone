@@ -148,6 +148,8 @@ const TEXT = {
   voice: '\u97f3\u58f0',
   voiceInputStopped: '\u97f3\u58f0\u5165\u529b\u304c\u505c\u6b62\u3057\u307e\u3057\u305f\u3002',
   voiceInputUnsupported: '\u3053\u306e\u30d6\u30e9\u30a6\u30b6\u3067\u306f\u97f3\u58f0\u5165\u529b\u3092\u5229\u7528\u3067\u304d\u307e\u305b\u3093\u3002',
+  voiceListening: '\u97f3\u58f0\u5165\u529b\u4e2d',
+  voiceStart: '\u97f3\u58f0\u5165\u529b\u3092\u958b\u59cb',
 }
 
 const SAFETY_RULES = [
@@ -770,13 +772,28 @@ function App() {
             }}
           />
           <button
-            className={listening ? 'icon-button active' : 'icon-button'}
+            className={listening ? 'icon-button mic-button active listening' : 'icon-button mic-button'}
             type="button"
             disabled={inactive || !speechRecognitionAvailable}
             onClick={toggleListening}
-            title={speechRecognitionAvailable ? '\u97f3\u58f0\u5165\u529b' : '\u97f3\u58f0\u5165\u529b\u306f\u5229\u7528\u3067\u304d\u307e\u305b\u3093'}
+            title={
+              speechRecognitionAvailable
+                ? listening
+                  ? TEXT.voiceListening
+                  : TEXT.voiceStart
+                : TEXT.voiceInputUnsupported
+            }
+            aria-label={
+              speechRecognitionAvailable
+                ? listening
+                  ? TEXT.voiceListening
+                  : TEXT.voiceStart
+                : TEXT.voiceInputUnsupported
+            }
+            aria-pressed={listening}
           >
-            {TEXT.voice}
+            <span className="mic-glyph" aria-hidden="true" />
+            <span className="mic-live-dot" aria-hidden="true" />
           </button>
           <button
             className="send-button"
