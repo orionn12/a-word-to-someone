@@ -216,8 +216,8 @@ button {
 }
 
 .mic-button {
-  width: 50px;
-  min-width: 50px;
+  width: 46px;
+  min-width: 46px;
   padding: 0;
   overflow: visible;
 }
@@ -225,7 +225,7 @@ button {
 .mic-button.listening::before {
   content: '';
   position: absolute;
-  inset: -5px;
+  inset: -4px;
   border: 1px solid rgba(245, 78, 90, 0.75);
   border-radius: 999px;
   animation: listen-pulse 1.2s ease-out infinite;
@@ -233,9 +233,9 @@ button {
 
 .mic-glyph {
   position: relative;
-  width: 13px;
-  height: 18px;
-  border: 1.8px solid currentColor;
+  width: 11px;
+  height: 16px;
+  border: 1.6px solid currentColor;
   border-radius: 999px;
 }
 
@@ -243,12 +243,12 @@ button {
   content: '';
   position: absolute;
   left: 50%;
-  bottom: -7px;
-  width: 15px;
-  height: 8px;
-  border-right: 1.8px solid currentColor;
-  border-bottom: 1.8px solid currentColor;
-  border-left: 1.8px solid currentColor;
+  bottom: -6px;
+  width: 13px;
+  height: 7px;
+  border-right: 1.6px solid currentColor;
+  border-bottom: 1.6px solid currentColor;
+  border-left: 1.6px solid currentColor;
   border-radius: 0 0 12px 12px;
   transform: translateX(-50%);
 }
@@ -257,17 +257,17 @@ button {
   content: '';
   position: absolute;
   left: 50%;
-  bottom: -12px;
-  width: 1.8px;
-  height: 6px;
+  bottom: -10px;
+  width: 1.6px;
+  height: 5px;
   background: currentColor;
   border-radius: 999px;
   transform: translateX(-50%);
 }
 
 .stop-glyph {
-  width: 12px;
-  height: 12px;
+  width: 10px;
+  height: 10px;
   border-radius: 3px;
   background: #f54e5a;
   box-shadow: 0 0 0 1px rgba(245, 78, 90, 0.4);
@@ -276,9 +276,9 @@ button {
 .mic-live-dot {
   position: absolute;
   right: 9px;
-  top: 9px;
-  width: 6px;
-  height: 6px;
+  top: 10px;
+  width: 5px;
+  height: 5px;
   border-radius: 999px;
   background: #f54e5a;
   box-shadow: 0 0 0 2px rgba(245, 78, 90, 0.18);
