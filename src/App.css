@@ -237,6 +237,7 @@ button {
   height: 16px;
   border: 1.6px solid currentColor;
   border-radius: 999px;
+  transform: translateY(-4px);
 }
 
 .mic-glyph::before {
