@@ -322,33 +322,13 @@ button {
 }
 
 .send-arrow {
-  position: relative;
-  width: 4px;
-  height: 18px;
-  border-radius: 999px;
-  background: currentColor;
-}
-
-.send-arrow::before,
-.send-arrow::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  width: 11px;
-  height: 4px;
-  border-radius: 999px;
-  background: currentColor;
-  transform-origin: 2px 2px;
-}
-
-.send-arrow::before {
-  left: 1px;
-  transform: rotate(45deg);
-}
-
-.send-arrow::after {
-  right: 1px;
-  transform: rotate(-45deg);
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 button:disabled {

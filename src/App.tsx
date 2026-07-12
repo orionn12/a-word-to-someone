@@ -807,7 +807,9 @@ function App() {
             aria-label={TEXT.send}
             title={TEXT.send}
           >
-            <span className="send-arrow" aria-hidden="true" />
+            <svg className="send-arrow" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 19V5M5 12l7-7 7 7" />
+            </svg>
           </button>
         </div>
         {displayError && (
