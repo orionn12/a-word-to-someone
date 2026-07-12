@@ -807,7 +807,7 @@ function App() {
             aria-label={TEXT.send}
             title={TEXT.send}
           >
-            <span aria-hidden="true">↑</span>
+            <span className="send-arrow" aria-hidden="true" />
           </button>
         </div>
         {displayError && (
