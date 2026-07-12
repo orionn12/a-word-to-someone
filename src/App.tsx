@@ -804,8 +804,10 @@ function App() {
             className="send-button"
             type="submit"
             disabled={inactive || !connected || !text.trim() || Boolean(safetyBlock)}
+            aria-label={TEXT.send}
+            title={TEXT.send}
           >
-            {TEXT.send}
+            <span aria-hidden="true">↑</span>
           </button>
         </div>
         {displayError && (

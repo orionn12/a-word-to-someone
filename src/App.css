@@ -304,10 +304,21 @@ button {
 }
 
 .send-button {
-  min-width: 54px;
-  padding: 0 18px;
+  display: inline-grid;
+  place-items: center;
+  width: 46px;
+  min-width: 46px;
+  padding: 0;
   color: #101010;
   background: #f7f7f2;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.send-button:disabled {
+  color: #8b8b84;
+  background: #2c2c2c;
+  opacity: 1;
 }
 
 button:disabled {
