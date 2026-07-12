@@ -309,24 +309,24 @@ button {
   width: 46px;
   min-width: 46px;
   padding: 0;
-  color: #101010;
-  background: #f7f7f2;
+  color: #f7f7f2;
+  background: #343434;
   font-size: 22px;
   line-height: 1;
 }
 
 .send-button:disabled {
-  color: #8b8b84;
-  background: #2c2c2c;
-  opacity: 1;
+  color: #101010;
+  background: #f7f7f2;
+  opacity: 0.32;
 }
 
 .send-arrow {
-  width: 22px;
-  height: 22px;
+  width: 26px;
+  height: 26px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 3.2;
+  stroke-width: 3.4;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
