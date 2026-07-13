@@ -55,6 +55,31 @@ npm start
 
 `npm start` は `dist` のビルド済みファイルを配信します。
 
+## Cloudflare Workers で公開
+
+Cloudflare 無料枠で動かすため、静的ファイルは Workers Static Assets、WebSocket の部屋は Durable Object にまとめています。永続DBは使わず、言葉はメモリ上だけに置きます。
+
+ローカル確認:
+
+```bash
+npm run cf:dev
+```
+
+デプロイ:
+
+```bash
+npx wrangler login
+npm run cf:deploy
+```
+
+初回デプロイ後、Cloudflare Dashboard の Workers & Pages で `wordbridge` を開き、`wordbridge.studio-orionn.com` を Custom Domain として追加してください。DNS は Cloudflare 管理ドメイン内で自動作成できます。
+
+確認URL:
+
+```text
+https://wordbridge.studio-orionn.com/health
+```
+
 ## 注意
 
 このアプリは、個人情報、機密情報、パスワード、業務秘密、違法または有害な内容を投稿しないよう利用者へ案内します。これはプロダクト上の注意であり、法的助言ではありません。
