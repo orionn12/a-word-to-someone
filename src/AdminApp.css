@@ -1,0 +1,112 @@
+.admin-shell {
+  min-height: 100svh;
+  color: #1d211e;
+  background: #f4f5ef;
+}
+
+.admin-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 24px clamp(20px, 5vw, 72px);
+  border-bottom: 1px solid #d8dbd2;
+  background: #fbfcf8;
+}
+
+.admin-brand,
+.admin-title,
+.admin-stat p,
+.admin-updated,
+.admin-error {
+  margin: 0;
+}
+
+.admin-brand {
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.admin-title {
+  margin-top: 3px;
+  color: #6a706a;
+  font-size: 13px;
+}
+
+.admin-refresh {
+  min-width: 74px;
+  min-height: 40px;
+  border: 1px solid #1d211e;
+  border-radius: 6px;
+  color: #f5f6f1;
+  background: #1d211e;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.admin-refresh:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
+.admin-content {
+  width: min(1040px, calc(100% - 40px));
+  margin: 0 auto;
+  padding: clamp(28px, 6vw, 72px) 0;
+}
+
+.admin-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.admin-stat {
+  min-height: 142px;
+  padding: 20px;
+  border: 1px solid #d8dbd2;
+  border-radius: 7px;
+  background: #fbfcf8;
+}
+
+.admin-stat p {
+  color: #697069;
+  font-size: 13px;
+}
+
+.admin-stat strong {
+  display: block;
+  margin-top: 24px;
+  font-size: 38px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.admin-updated {
+  margin-top: 18px;
+  color: #697069;
+  font-size: 13px;
+  text-align: right;
+}
+
+.admin-error {
+  padding: 18px;
+  border: 1px solid #d9aaa4;
+  border-radius: 7px;
+  color: #8b3329;
+  background: #fff6f4;
+}
+
+@media (max-width: 720px) {
+  .admin-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-stat {
+    min-height: 124px;
+  }
+
+  .admin-stat strong {
+    font-size: 32px;
+  }
+}

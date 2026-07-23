@@ -49,6 +49,24 @@ app.get('/health', (_req, res) => {
   })
 })
 
+app.get('/api/stats', (_req, res) => {
+  const now = Date.now()
+  cleanup(now)
+  const senderStateValues = [...senderStates.values()]
+  res.json({
+    activeListeners: countActiveListeners(),
+    activeBans: senderStateValues.filter((state) => state.bannedUntil > now).length,
+    connections: clients.size,
+    feedbackWaiting: [...deliveries.values()].filter((delivery) => delivery.expiresAt >= now && !delivery.action).length,
+    likesTotal: senderStateValues.reduce((total, state) => total + state.likes, 0),
+    pendingDeliveries: words.reduce((total, word) => total + word.targetDeliveries - word.deliveredTo.size, 0),
+    postsLastFiveMinutes: postActivity.length,
+    queuedWords: words.length,
+    reportsLast24Hours: banReports.length,
+    updatedAt: now,
+  })
+})
+
 function sanitizeText(value) {
   return String(value ?? '')
     .replace(/\s+/g, ' ')

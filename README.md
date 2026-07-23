@@ -49,3 +49,23 @@ npm run cf:deploy
 ```text
 https://wordbridge.studio-orionn.com/health
 ```
+
+## 管理画面
+
+管理画面は `https://admin.wordbridge.studio-orionn.com` です。投稿本文、IPアドレス、IP由来の識別子は表示せず、接続数、配信待ち数、反応待ち数、投稿量、禁止設定数、停止数、いいね数だけを表示します。
+
+管理APIはCloudflare Accessの署名付きJWTを検証します。初回だけCloudflare Dashboardで次を設定してください。
+
+1. **Zero Trust** を開き、組織を作成します。
+2. **Access controls > Applications** で `admin.wordbridge.studio-orionn.com` を対象にしたSelf-hosted applicationを作成します。
+3. ポリシーは、あなたのメールアドレスだけをAllowにします。Cloudflareアカウント認証、またはOne-time PINを使えます。
+4. アプリ詳細の **AUD tag** と、Zero Trust組織のチームドメイン（`example.cloudflareaccess.com` の形式）を確認します。
+
+値を確認したら、次の2つをCloudflare Workerのsecretに登録します。
+
+```bash
+npx wrangler secret put ADMIN_ACCESS_AUD
+npx wrangler secret put ADMIN_ACCESS_TEAM_DOMAIN
+```
+
+この2つが登録されるまで、管理APIは常に拒否します。

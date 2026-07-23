@@ -1,6 +1,8 @@
 import { DurableObject } from 'cloudflare:workers'
 
 interface Env {
+  ADMIN_ACCESS_AUD?: string
+  ADMIN_ACCESS_TEAM_DOMAIN?: string
   ASSETS: Fetcher
   IP_HASH_SECRET?: string
   ROOM: DurableObjectNamespace<WordBridgeRoom>
@@ -36,6 +38,35 @@ type DeliveryRow = {
   sender_key: string
   feedback_action: string | null
 }
+
+type AdminStats = {
+  activeListeners: number
+  activeBans: number
+  connections: number
+  feedbackWaiting: number
+  likesTotal: number
+  pendingDeliveries: number
+  postsLastFiveMinutes: number
+  queuedWords: number
+  reportsLast24Hours: number
+  updatedAt: number
+}
+
+type AccessJwtHeader = {
+  alg?: string
+  kid?: string
+}
+
+type AccessJwtPayload = {
+  aud?: string | string[]
+  exp?: number
+}
+
+type AccessKey = JsonWebKey & { kid?: string }
+
+const ADMIN_HOST = 'admin.wordbridge.studio-orionn.com'
+const ACCESS_KEY_CACHE_MS = 60 * 60 * 1000
+let accessKeyCache: { keys: AccessKey[]; fetchedAt: number } | null = null
 
 type IncomingPayload =
   | { type: 'presence'; active: boolean }
@@ -138,9 +169,81 @@ function sqlRows<T extends Record<string, unknown>>(cursor: unknown) {
   return Array.from(cursor as Iterable<T>)
 }
 
+function decodeBase64Url(value: string) {
+  const normalized = value.replace(/-/g, '+').replace(/_/g, '/')
+  const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')
+  return Uint8Array.from(atob(padded), (char) => char.charCodeAt(0))
+}
+
+function decodeJwtPart<T>(value: string) {
+  return JSON.parse(new TextDecoder().decode(decodeBase64Url(value))) as T
+}
+
+async function getAccessKeys(teamDomain: string) {
+  if (accessKeyCache && Date.now() - accessKeyCache.fetchedAt < ACCESS_KEY_CACHE_MS) {
+    return accessKeyCache.keys
+  }
+
+  const response = await fetch(`https://${teamDomain}/cdn-cgi/access/certs`)
+  if (!response.ok) throw new Error('Could not load Cloudflare Access signing keys')
+  const body = (await response.json()) as { keys?: AccessKey[] }
+  const keys = body.keys ?? []
+  accessKeyCache = { keys, fetchedAt: Date.now() }
+  return keys
+}
+
+async function hasAdminAccess(request: Request, env: Env) {
+  if (!env.ADMIN_ACCESS_AUD || !env.ADMIN_ACCESS_TEAM_DOMAIN) return false
+  const token = request.headers.get('cf-access-jwt-assertion')
+  if (!token) return false
+
+  const [encodedHeader, encodedPayload, encodedSignature, ...rest] = token.split('.')
+  if (!encodedHeader || !encodedPayload || !encodedSignature || rest.length) return false
+
+  try {
+    const header = decodeJwtPart<AccessJwtHeader>(encodedHeader)
+    const payload = decodeJwtPart<AccessJwtPayload>(encodedPayload)
+    if (header.alg !== 'RS256' || !header.kid || !payload.exp || payload.exp * 1000 <= Date.now()) return false
+
+    const audience = Array.isArray(payload.aud) ? payload.aud : [payload.aud]
+    if (!audience.includes(env.ADMIN_ACCESS_AUD)) return false
+
+    const jwk = (await getAccessKeys(env.ADMIN_ACCESS_TEAM_DOMAIN)).find((key) => key.kid === header.kid)
+    if (!jwk) return false
+    const key = await crypto.subtle.importKey(
+      'jwk',
+      jwk,
+      { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+      false,
+      ['verify'],
+    )
+    return crypto.subtle.verify(
+      'RSASSA-PKCS1-v1_5',
+      key,
+      decodeBase64Url(encodedSignature),
+      new TextEncoder().encode(`${encodedHeader}.${encodedPayload}`),
+    )
+  } catch {
+    return false
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env) {
     const url = new URL(request.url)
+
+    if (url.hostname === ADMIN_HOST && url.pathname === '/api/stats') {
+      if (!env.ADMIN_ACCESS_AUD || !env.ADMIN_ACCESS_TEAM_DOMAIN) {
+        return Response.json({ error: 'Admin access is not configured' }, { status: 503 })
+      }
+      if (!(await hasAdminAccess(request, env))) {
+        return Response.json({ error: 'Admin access is required' }, { status: 401 })
+      }
+      const internalUrl = new URL(request.url)
+      internalUrl.pathname = '/admin/stats'
+      const id = env.ROOM.idFromName('global')
+      return env.ROOM.get(id).fetch(new Request(internalUrl, request))
+    }
 
     if (url.pathname === '/ws' || url.pathname === '/health') {
       if (!env.IP_HASH_SECRET) {
@@ -184,6 +287,10 @@ export class WordBridgeRoom extends DurableObject {
         maxDeliveriesPerWord: MAX_DELIVERIES_PER_WORD,
         receiveCooldownSeconds: RECEIVE_COOLDOWN_MS / 1000,
       })
+    }
+
+    if (url.pathname === '/admin/stats') {
+      return Response.json(this.getAdminStats())
     }
 
     if (request.headers.get('Upgrade') !== 'websocket') {
@@ -368,6 +475,59 @@ export class WordBridgeRoom extends DurableObject {
     this.ctx.storage.sql.exec('DELETE FROM deliveries WHERE expires_at < ?', now)
     this.ctx.storage.sql.exec('DELETE FROM post_activity WHERE created_at < ?', now - POST_ACTIVITY_WINDOW_MS)
     this.ctx.storage.sql.exec('DELETE FROM ban_reports WHERE created_at < ?', now - 24 * 60 * 60 * 1000)
+  }
+
+  private getAdminStats(): AdminStats {
+    const now = Date.now()
+    const queuedWords = Number(
+      sqlRows<{ count: number }>(this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM messages'))[0]?.count ?? 0,
+    )
+    const pendingDeliveries = Number(
+      sqlRows<{ count: number }>(
+        this.ctx.storage.sql.exec('SELECT COALESCE(SUM(target_deliveries - delivery_count), 0) AS count FROM messages'),
+      )[0]?.count ?? 0,
+    )
+    const feedbackWaiting = Number(
+      sqlRows<{ count: number }>(
+        this.ctx.storage.sql.exec(
+          'SELECT COUNT(*) AS count FROM deliveries WHERE expires_at >= ? AND feedback_action IS NULL',
+          now,
+        ),
+      )[0]?.count ?? 0,
+    )
+    const postsLastFiveMinutes = Number(
+      sqlRows<{ count: number }>(
+        this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM post_activity WHERE created_at >= ?', now - POST_ACTIVITY_WINDOW_MS),
+      )[0]?.count ?? 0,
+    )
+    const reportsLast24Hours = Number(
+      sqlRows<{ count: number }>(
+        this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM ban_reports WHERE created_at >= ?', now - 24 * 60 * 60 * 1000),
+      )[0]?.count ?? 0,
+    )
+    const activeBans = Number(
+      sqlRows<{ count: number }>(
+        this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM sender_state WHERE banned_until > ?', now),
+      )[0]?.count ?? 0,
+    )
+    const likesTotal = Number(
+      sqlRows<{ count: number }>(
+        this.ctx.storage.sql.exec('SELECT COALESCE(SUM(likes), 0) AS count FROM sender_state'),
+      )[0]?.count ?? 0,
+    )
+
+    return {
+      activeListeners: this.countActiveListeners(),
+      activeBans,
+      connections: this.clients.size,
+      feedbackWaiting,
+      likesTotal,
+      pendingDeliveries,
+      postsLastFiveMinutes,
+      queuedWords,
+      reportsLast24Hours,
+      updatedAt: now,
+    }
   }
 
   private send(ws: WebSocket, payload: unknown) {
