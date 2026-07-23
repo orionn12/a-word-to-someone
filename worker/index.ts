@@ -45,6 +45,7 @@ type AdminStats = {
   connections: number
   feedbackWaiting: number
   likesTotal: number
+  maintenanceMode: boolean
   pendingDeliveries: number
   postsLastFiveMinutes: number
   queuedWords: number
@@ -67,6 +68,7 @@ type AccessKey = JsonWebKey & { kid?: string }
 const ADMIN_HOST = 'admin.wordbridge.studio-orionn.com'
 const ACCESS_KEY_CACHE_MS = 60 * 60 * 1000
 let accessKeyCache: { keys: AccessKey[]; fetchedAt: number } | null = null
+const MAINTENANCE_PAGE = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WordBridge</title><style>body{margin:0;min-height:100svh;display:grid;place-items:center;background:#050505;color:#f4f4f1;font-family:system-ui,sans-serif;text-align:center}main{padding:24px}h1{margin:0;font-size:32px}p{margin:12px 0 0;color:#aaa9a4}</style></head><body><main><h1>ただいまメンテナンス中です</h1><p>しばらくしてから、もう一度お試しください。</p></main></body></html>`
 
 type IncomingPayload =
   | { type: 'presence'; active: boolean }
@@ -228,11 +230,18 @@ async function hasAdminAccess(request: Request, env: Env) {
   }
 }
 
+async function getMaintenanceMode(env: Env) {
+  const id = env.ROOM.idFromName('global')
+  const response = await env.ROOM.get(id).fetch('https://wordbridge.internal/maintenance/status')
+  const body = (await response.json()) as { active?: boolean }
+  return body.active === true
+}
+
 export default {
   async fetch(request: Request, env: Env) {
     const url = new URL(request.url)
 
-    if (url.hostname === ADMIN_HOST && url.pathname === '/api/stats') {
+    if (url.hostname === ADMIN_HOST && (url.pathname === '/api/stats' || url.pathname === '/api/maintenance')) {
       if (!env.ADMIN_ACCESS_AUD || !env.ADMIN_ACCESS_TEAM_DOMAIN) {
         return Response.json({ error: 'Admin access is not configured' }, { status: 503 })
       }
@@ -240,9 +249,22 @@ export default {
         return Response.json({ error: 'Admin access is required' }, { status: 401 })
       }
       const internalUrl = new URL(request.url)
-      internalUrl.pathname = '/admin/stats'
+      internalUrl.pathname = url.pathname === '/api/stats' ? '/admin/stats' : '/admin/maintenance'
       const id = env.ROOM.idFromName('global')
       return env.ROOM.get(id).fetch(new Request(internalUrl, request))
+    }
+
+    if (url.hostname !== ADMIN_HOST && (await getMaintenanceMode(env))) {
+      if (url.pathname === '/health') {
+        return Response.json({ ok: true, maintenance: true })
+      }
+      if (url.pathname === '/ws') {
+        return new Response('Maintenance in progress', { status: 503 })
+      }
+      return new Response(MAINTENANCE_PAGE, {
+        status: 503,
+        headers: { 'content-type': 'text/html; charset=UTF-8', 'cache-control': 'no-store' },
+      })
     }
 
     if (url.pathname === '/ws' || url.pathname === '/health') {
@@ -276,6 +298,19 @@ export class WordBridgeRoom extends DurableObject {
   async fetch(request: Request) {
     const url = new URL(request.url)
 
+    if (url.pathname === '/maintenance/status') {
+      return Response.json({ active: this.isMaintenanceMode() })
+    }
+
+    if (url.pathname === '/admin/maintenance') {
+      if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 })
+      const body = (await request.json().catch(() => null)) as { active?: unknown } | null
+      if (typeof body?.active !== 'boolean') return new Response('Invalid maintenance state', { status: 400 })
+      this.setMaintenanceMode(body.active)
+      if (body.active) this.disconnectForMaintenance()
+      return Response.json({ active: body.active })
+    }
+
     if (url.pathname === '/health') {
       const waiting = this.getMessages().length
       return Response.json({
@@ -291,6 +326,10 @@ export class WordBridgeRoom extends DurableObject {
 
     if (url.pathname === '/admin/stats') {
       return Response.json(this.getAdminStats())
+    }
+
+    if (this.isMaintenanceMode()) {
+      return new Response('Maintenance in progress', { status: 503 })
     }
 
     if (request.headers.get('Upgrade') !== 'websocket') {
@@ -335,6 +374,12 @@ export class WordBridgeRoom extends DurableObject {
     const client = this.clients.get(ws) ?? ws.deserializeAttachment()
     if (!client) return
     this.clients.set(ws, client)
+
+    if (this.isMaintenanceMode()) {
+      this.send(ws, { type: 'maintenance' })
+      ws.close(1012, 'Maintenance in progress')
+      return
+    }
 
     if (payload.type === 'presence') {
       client.active = Boolean(payload.active)
@@ -411,6 +456,10 @@ export class WordBridgeRoom extends DurableObject {
         created_at INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS post_activity_created_at ON post_activity(created_at);
+      CREATE TABLE IF NOT EXISTS service_settings (
+        setting_key TEXT PRIMARY KEY,
+        setting_value INTEGER NOT NULL
+      );
     `)
   }
 
@@ -477,6 +526,33 @@ export class WordBridgeRoom extends DurableObject {
     this.ctx.storage.sql.exec('DELETE FROM ban_reports WHERE created_at < ?', now - 24 * 60 * 60 * 1000)
   }
 
+  private isMaintenanceMode() {
+    const row = sqlRows<{ setting_value: number }>(
+      this.ctx.storage.sql.exec(
+        "SELECT setting_value FROM service_settings WHERE setting_key = 'maintenance_mode'",
+      ),
+    )[0]
+    return Number(row?.setting_value ?? 0) === 1
+  }
+
+  private setMaintenanceMode(active: boolean) {
+    this.ctx.storage.sql.exec(
+      "INSERT INTO service_settings (setting_key, setting_value) VALUES ('maintenance_mode', ?) ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value",
+      active ? 1 : 0,
+    )
+  }
+
+  private disconnectForMaintenance() {
+    for (const ws of this.clients.keys()) {
+      this.send(ws, { type: 'maintenance' })
+      try {
+        ws.close(1012, 'Maintenance in progress')
+      } catch {
+        this.clients.delete(ws)
+      }
+    }
+  }
+
   private getAdminStats(): AdminStats {
     const now = Date.now()
     const queuedWords = Number(
@@ -522,6 +598,7 @@ export class WordBridgeRoom extends DurableObject {
       connections: this.clients.size,
       feedbackWaiting,
       likesTotal,
+      maintenanceMode: this.isMaintenanceMode(),
       pendingDeliveries,
       postsLastFiveMinutes,
       queuedWords,

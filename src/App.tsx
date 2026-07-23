@@ -49,7 +49,11 @@ type ServerError = {
   message: string
 }
 
-type ServerPayload = ServerState | ServerWord | ServerStats | ServerPosted | ServerFeedback | ServerError
+type ServerMaintenance = {
+  type: 'maintenance'
+}
+
+type ServerPayload = ServerState | ServerWord | ServerStats | ServerPosted | ServerFeedback | ServerError | ServerMaintenance
 
 type SpeechRecognitionResultLike = {
   0: { transcript: string }
@@ -321,6 +325,7 @@ function App() {
   const [connected, setConnected] = useState(false)
   const [paused, setPaused] = useState(false)
   const [secondaryTab, setSecondaryTab] = useState(false)
+  const [maintenance, setMaintenance] = useState(false)
   const [error, setError] = useState('')
   const [displayError, setDisplayError] = useState('')
   const [accepted, setAccepted] = useState(() => localStorage.getItem('wordbridge.accepted') === 'yes')
@@ -342,14 +347,15 @@ function App() {
   const speechSynthesisAvailable = 'speechSynthesis' in window
   const safetyBlock = getSafetyBlock(text)
   const hasWords = displayWords.length > 0
-  const inactive = paused || secondaryTab
+  const inactive = paused || secondaryTab || maintenance
 
   const statusText = useMemo(() => {
+    if (maintenance) return '\u30e1\u30f3\u30c6\u30ca\u30f3\u30b9\u4e2d'
     if (secondaryTab) return '\u5225\u30bf\u30d6\u3067\u63a5\u7d9a\u4e2d'
     if (paused) return TEXT.paused
     if (!connected) return TEXT.statusConnecting
     return `${activeListeners}\u4eba\u304c\u53d7\u4fe1\u4e2d`
-  }, [activeListeners, connected, paused, secondaryTab])
+  }, [activeListeners, connected, maintenance, paused, secondaryTab])
 
   function disconnect() {
     socketRef.current?.close()
@@ -373,7 +379,7 @@ function App() {
   }
 
   function connect() {
-    if (secondaryTab || paused) return
+    if (secondaryTab || paused || maintenance) return
     if (socketRef.current?.readyState === WebSocket.OPEN) return
 
     const socket = new WebSocket(wsUrl())
@@ -410,6 +416,11 @@ function App() {
       }
       if (payload.type === 'feedback') {
         setFeedbackByWord((current) => ({ ...current, [payload.wordId]: payload.action }))
+      }
+      if (payload.type === 'maintenance') {
+        setMaintenance(true)
+        setWords([])
+        setDisplayWords([])
       }
       if (payload.type === 'error') {
         setError(payload.message)
@@ -728,6 +739,16 @@ function App() {
             <button type="button" onClick={becomePrimaryTab}>
               {TEXT.takeOver}
             </button>
+          </div>
+        </section>
+      )}
+
+      {maintenance && (
+        <section className="idle-modal" aria-labelledby="maintenance-title" role="dialog" aria-modal="true">
+          <div>
+            <p className="eyebrow">\u30e1\u30f3\u30c6\u30ca\u30f3\u30b9\u4e2d</p>
+            <h2 id="maintenance-title">\u305f\u3060\u3044\u307e\u5229\u7528\u3067\u304d\u307e\u305b\u3093</h2>
+            <p>\u3057\u3070\u3089\u304f\u3057\u3066\u304b\u3089\u3001\u3082\u3046\u4e00\u5ea6\u304a\u8a66\u3057\u304f\u3060\u3055\u3044\u3002</p>
           </div>
         </section>
       )}

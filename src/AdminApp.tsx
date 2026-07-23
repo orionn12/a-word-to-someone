@@ -7,6 +7,7 @@ type AdminStats = {
   connections: number
   feedbackWaiting: number
   likesTotal: number
+  maintenanceMode: boolean
   pendingDeliveries: number
   postsLastFiveMinutes: number
   queuedWords: number
@@ -16,19 +17,19 @@ type AdminStats = {
 
 type StatCard = {
   label: string
-  value: keyof AdminStats
+  value: Exclude<keyof AdminStats, 'maintenanceMode' | 'updatedAt'>
 }
 
 const CARDS: StatCard[] = [
-  { label: '接続中', value: 'connections' },
-  { label: '受信中', value: 'activeListeners' },
-  { label: '配信待ち', value: 'queuedWords' },
-  { label: '残り配信枠', value: 'pendingDeliveries' },
-  { label: '未反応', value: 'feedbackWaiting' },
-  { label: '投稿 5分', value: 'postsLastFiveMinutes' },
-  { label: '禁止設定 24時間', value: 'reportsLast24Hours' },
-  { label: '停止中', value: 'activeBans' },
-  { label: '累計いいね', value: 'likesTotal' },
+  { label: '\u63a5\u7d9a\u6570', value: 'connections' },
+  { label: '\u53d7\u4fe1\u4e2d', value: 'activeListeners' },
+  { label: '\u5f85\u6a5f\u30e1\u30c3\u30bb\u30fc\u30b8', value: 'queuedWords' },
+  { label: '\u914d\u4fe1\u5f85\u3061', value: 'pendingDeliveries' },
+  { label: '\u671f\u9650\u5f85\u3061\u8a55\u4fa1', value: 'feedbackWaiting' },
+  { label: '\u904e\u53bb5\u5206\u306e\u6295\u7a3f', value: 'postsLastFiveMinutes' },
+  { label: '\u7981\u6b62\u8a2d\u5b9a 24\u6642\u9593', value: 'reportsLast24Hours' },
+  { label: '\u9001\u4fe1\u505c\u6b62\u4e2d', value: 'activeBans' },
+  { label: '\u9001\u4fe1\u8005\u3078\u306e\u3044\u3044\u306d', value: 'likesTotal' },
 ]
 
 function formatTime(timestamp: number) {
@@ -43,25 +44,51 @@ function App() {
   const [stats, setStats] = useState<AdminStats | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [changingMaintenance, setChangingMaintenance] = useState(false)
 
   async function loadStats() {
     setLoading(true)
     setError('')
     try {
       const response = await fetch('/api/stats', { credentials: 'same-origin' })
-      if (response.status === 401) throw new Error('Cloudflare Accessへのサインインが必要です。')
-      if (response.status === 503) throw new Error('Cloudflare Accessの連携設定を待っています。')
-      if (!response.ok) throw new Error('ステータスを取得できませんでした。')
+      if (response.status === 401) throw new Error('Cloudflare Access\u3078\u306e\u30b5\u30a4\u30f3\u30a4\u30f3\u304c\u5fc5\u8981\u3067\u3059\u3002')
+      if (response.status === 503) throw new Error('Cloudflare Access\u306e\u78ba\u8a8d\u8a2d\u5b9a\u3092\u5f85\u3063\u3066\u3044\u307e\u3059\u3002')
+      if (!response.ok) throw new Error('\u30b9\u30c6\u30fc\u30bf\u30b9\u3092\u53d6\u5f97\u3067\u304d\u307e\u305b\u3093\u3067\u3057\u305f\u3002')
       setStats((await response.json()) as AdminStats)
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'ステータスを取得できませんでした。')
+      setError(reason instanceof Error ? reason.message : '\u30b9\u30c6\u30fc\u30bf\u30b9\u3092\u53d6\u5f97\u3067\u304d\u307e\u305b\u3093\u3067\u3057\u305f\u3002')
     } finally {
       setLoading(false)
     }
   }
 
+  async function updateMaintenance(active: boolean) {
+    const confirmation = active
+      ? '\u516c\u958b\u3092\u4e00\u6642\u505c\u6b62\u3057\u307e\u3059\u304b\uff1f\n\u73fe\u5728\u306e\u5229\u7528\u8005\u306e\u63a5\u7d9a\u306f\u7d42\u4e86\u3055\u308c\u3001\u30e1\u30f3\u30c6\u30ca\u30f3\u30b9\u753b\u9762\u304c\u8868\u793a\u3055\u308c\u307e\u3059\u3002'
+      : '\u516c\u958b\u3092\u518d\u958b\u3057\u307e\u3059\u304b\uff1f'
+
+    if (!window.confirm(confirmation)) return
+
+    setChangingMaintenance(true)
+    setError('')
+    try {
+      const response = await fetch('/api/maintenance', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ active }),
+      })
+      if (!response.ok) throw new Error('\u516c\u958b\u72b6\u614b\u3092\u66f4\u65b0\u3067\u304d\u307e\u305b\u3093\u3067\u3057\u305f\u3002')
+      await loadStats()
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : '\u516c\u958b\u72b6\u614b\u3092\u66f4\u65b0\u3067\u304d\u307e\u305b\u3093\u3067\u3057\u305f\u3002')
+    } finally {
+      setChangingMaintenance(false)
+    }
+  }
+
   useEffect(() => {
-    loadStats()
+    void loadStats()
   }, [])
 
   return (
@@ -69,10 +96,10 @@ function App() {
       <header className="admin-topbar">
         <div>
           <p className="admin-brand">WordBridge</p>
-          <p className="admin-title">運用状況</p>
+          <p className="admin-title">\u904b\u55b6\u72b6\u614b</p>
         </div>
-        <button className="admin-refresh" type="button" onClick={loadStats} disabled={loading}>
-          {loading ? '更新中' : '更新'}
+        <button className="admin-refresh" type="button" onClick={loadStats} disabled={loading || changingMaintenance}>
+          {loading ? '\u66f4\u65b0\u4e2d' : '\u66f4\u65b0'}
         </button>
       </header>
 
@@ -89,7 +116,23 @@ function App() {
                 </article>
               ))}
             </div>
-            {stats && <p className="admin-updated">最終更新 {formatTime(stats.updatedAt)}</p>}
+
+            <div className="admin-maintenance">
+              <div>
+                <p>\u516c\u958b\u72b6\u614b</p>
+                <strong>{stats?.maintenanceMode ? '\u30e1\u30f3\u30c6\u30ca\u30f3\u30b9\u4e2d' : '\u516c\u958b\u4e2d'}</strong>
+              </div>
+              <button
+                className={stats?.maintenanceMode ? 'admin-maintenance-button resume' : 'admin-maintenance-button'}
+                type="button"
+                disabled={!stats || changingMaintenance}
+                onClick={() => void updateMaintenance(!stats?.maintenanceMode)}
+              >
+                {changingMaintenance ? '\u51e6\u7406\u4e2d' : stats?.maintenanceMode ? '\u516c\u958b\u3092\u518d\u958b' : '\u516c\u958b\u3092\u4e00\u6642\u505c\u6b62'}
+              </button>
+            </div>
+
+            {stats && <p className="admin-updated">\u6700\u7d42\u66f4\u65b0 {formatTime(stats.updatedAt)}</p>}
           </>
         )}
       </section>

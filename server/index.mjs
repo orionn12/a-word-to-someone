@@ -34,7 +34,17 @@ const reporterLimits = new Set()
 let banReports = []
 let words = []
 let postActivity = []
+let maintenanceMode = false
 
+app.use(express.json())
+app.use((req, res, next) => {
+  if (!maintenanceMode || req.path === '/api/maintenance') return next()
+  if (req.path === '/health') return res.json({ ok: true, maintenance: true })
+  return res
+    .status(503)
+    .type('html')
+    .send('<!doctype html><html lang="en"><meta charset="utf-8"><title>WordBridge</title><body><main><p>WordBridge</p><h1>Maintenance in progress</h1><p>Please try again later.</p></main></body></html>')
+})
 app.use(express.static('dist'))
 
 app.get('/health', (_req, res) => {
@@ -59,12 +69,28 @@ app.get('/api/stats', (_req, res) => {
     connections: clients.size,
     feedbackWaiting: [...deliveries.values()].filter((delivery) => delivery.expiresAt >= now && !delivery.action).length,
     likesTotal: senderStateValues.reduce((total, state) => total + state.likes, 0),
+    maintenanceMode,
     pendingDeliveries: words.reduce((total, word) => total + word.targetDeliveries - word.deliveredTo.size, 0),
     postsLastFiveMinutes: postActivity.length,
     queuedWords: words.length,
     reportsLast24Hours: banReports.length,
     updatedAt: now,
   })
+})
+
+app.post('/api/maintenance', (req, res) => {
+  if (typeof req.body?.active !== 'boolean') {
+    res.status(400).json({ error: 'Invalid maintenance state' })
+    return
+  }
+  maintenanceMode = req.body.active
+  if (maintenanceMode) {
+    for (const ws of clients.keys()) {
+      send(ws, { type: 'maintenance' })
+      ws.close(1012, 'Maintenance in progress')
+    }
+  }
+  res.json({ active: maintenanceMode })
 })
 
 function sanitizeText(value) {
@@ -173,6 +199,11 @@ function isRateLimited(client) {
 }
 
 wss.on('connection', (ws, req) => {
+  if (maintenanceMode) {
+    send(ws, { type: 'maintenance' })
+    ws.close(1012, 'Maintenance in progress')
+    return
+  }
   const client = {
     id: randomUUID(),
     country: req.headers['cf-ipcountry']?.toString() || 'unknown',
@@ -187,6 +218,11 @@ wss.on('connection', (ws, req) => {
   distributeAvailableWords()
 
   ws.on('message', (raw) => {
+    if (maintenanceMode) {
+      send(ws, { type: 'maintenance' })
+      ws.close(1012, 'Maintenance in progress')
+      return
+    }
     let payload
     try {
       payload = JSON.parse(raw.toString())
