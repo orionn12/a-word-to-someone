@@ -43,6 +43,12 @@
   font-size: 14px;
 }
 
+.sender-likes {
+  color: #aaa9a4;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
 .top-actions {
   display: inline-flex;
   align-items: center;
@@ -98,13 +104,18 @@
 }
 
 .word-item {
-  pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
   padding: 18px 22px;
   border: 1px solid #2f2f2f;
   border-radius: 18px;
   background: #151515;
+}
+
+.word-body {
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .word-item p {
@@ -122,6 +133,38 @@
   margin-top: 12px;
   color: #85857f;
   font-size: 12px;
+}
+
+.word-feedback {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.feedback-button {
+  min-height: 34px;
+  border: 1px solid #3b3b3b;
+  border-radius: 999px;
+  padding: 0 12px;
+  color: #c7c7c0;
+  background: #202020;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.feedback-button:hover:not(:disabled),
+.feedback-button.selected {
+  border-color: #d7d7ce;
+  color: #101010;
+  background: #f1f1ea;
+}
+
+.feedback-button.danger:hover:not(:disabled),
+.feedback-button.danger.selected {
+  border-color: #a44c45;
+  color: #ffd7d1;
+  background: #4a2422;
 }
 
 .empty-state {
@@ -461,6 +504,7 @@ textarea:focus-visible {
   .top-right {
     width: 100%;
     justify-content: space-between;
+    flex-wrap: wrap;
   }
 
   .live-status {

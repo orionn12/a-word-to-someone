@@ -3,6 +3,12 @@
   "name": "wordbridge",
   "main": "worker/index.ts",
   "compatibility_date": "2026-07-13",
+  "routes": [
+    {
+      "pattern": "wordbridge.studio-orionn.com",
+      "custom_domain": true
+    }
+  ],
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

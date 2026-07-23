@@ -2,6 +2,7 @@ import { DurableObject } from 'cloudflare:workers'
 
 interface Env {
   ASSETS: Fetcher
+  IP_HASH_SECRET?: string
   ROOM: DurableObjectNamespace<WordBridgeRoom>
 }
 
@@ -11,32 +12,52 @@ type ClientState = {
   active: boolean
   lastReceivedAt: number
   recentPosts: number[]
+  visitorKey: string
 }
 
-type BridgeWord = {
+type MessageRow = {
   id: string
   text: string
   country: string
-  createdAt: number
-  senderId: string
-  deliveredTo: Set<string>
+  created_at: number
+  sender_key: string
+  target_deliveries: number
+  delivery_count: number
+}
+
+type SenderStateRow = {
+  likes: number
+  ban_level: number
+  banned_until: number
+  last_ban_at: number
+}
+
+type DeliveryRow = {
+  sender_key: string
+  feedback_action: string | null
 }
 
 type IncomingPayload =
   | { type: 'presence'; active: boolean }
   | { type: 'post'; text?: unknown; country?: unknown }
+  | { type: 'feedback'; action?: unknown; wordId?: unknown }
 
 type AttachedWebSocket = WebSocket & {
   serializeAttachment: (attachment: ClientState) => void
   deserializeAttachment: () => ClientState | undefined
 }
 
-const MAX_WORDS = 5
-const MAX_DELIVERIES_PER_WORD = 3
+const MAX_PENDING_WORDS = 20
+const MAX_DELIVERIES_PER_WORD = 10
 const RECEIVE_COOLDOWN_MS = 30_000
+const FEEDBACK_WINDOW_MS = 24 * 60 * 60 * 1000
+const POST_ACTIVITY_WINDOW_MS = 5 * 60 * 1000
 const MAX_TEXT_LENGTH = 220
 const RATE_WINDOW_MS = 60_000
-const RATE_LIMIT = 3
+const RATE_LIMIT = 5
+const BAN_REPORT_THRESHOLD = 5
+const BAN_RESET_MS = 30 * 24 * 60 * 60 * 1000
+const BAN_DURATIONS_MS = [3, 7, 14, 30].map((days) => days * 24 * 60 * 60 * 1000)
 
 const SAFETY_RULES = [
   {
@@ -101,11 +122,33 @@ function countryFromRequest(request: Request) {
   return request.headers.get('cf-ipcountry') || 'unknown'
 }
 
+function ipFromRequest(request: Request) {
+  return (
+    request.headers.get('cf-connecting-ip') ||
+    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    'local-development'
+  )
+}
+
+function dayNumber(timestamp: number) {
+  return Math.floor(timestamp / (24 * 60 * 60 * 1000))
+}
+
+function sqlRows<T extends Record<string, unknown>>(cursor: unknown) {
+  return Array.from(cursor as Iterable<T>)
+}
+
 export default {
   async fetch(request: Request, env: Env) {
     const url = new URL(request.url)
 
     if (url.pathname === '/ws' || url.pathname === '/health') {
+      if (!env.IP_HASH_SECRET) {
+        return Response.json(
+          { ok: false, error: 'IP_HASH_SECRET is not configured' },
+          { status: 503 },
+        )
+      }
       const id = env.ROOM.idFromName('global')
       return env.ROOM.get(id).fetch(request)
     }
@@ -116,10 +159,10 @@ export default {
 
 export class WordBridgeRoom extends DurableObject {
   private clients = new Map<WebSocket, ClientState>()
-  private words: BridgeWord[] = []
 
-  constructor(ctx: DurableObjectState, env: Env) {
+  constructor(ctx: DurableObjectState, private env: Env) {
     super(ctx, env)
+    this.createTables()
 
     for (const socket of ctx.getWebSockets() as AttachedWebSocket[]) {
       const client = socket.deserializeAttachment()
@@ -131,12 +174,13 @@ export class WordBridgeRoom extends DurableObject {
     const url = new URL(request.url)
 
     if (url.pathname === '/health') {
+      const waiting = this.getMessages().length
       return Response.json({
         ok: true,
         activeListeners: this.countActiveListeners(),
         connections: this.clients.size,
-        words: this.words.length,
-        maxWords: MAX_WORDS,
+        words: waiting,
+        maxPendingWords: MAX_PENDING_WORDS,
         maxDeliveriesPerWord: MAX_DELIVERIES_PER_WORD,
         receiveCooldownSeconds: RECEIVE_COOLDOWN_MS / 1000,
       })
@@ -154,18 +198,20 @@ export class WordBridgeRoom extends DurableObject {
       active: true,
       lastReceivedAt: 0,
       recentPosts: [],
+      visitorKey: await this.visitorKey(ipFromRequest(request)),
     }
 
     server.serializeAttachment(clientState)
     this.ctx.acceptWebSocket(server)
     this.clients.set(server, clientState)
+    this.cleanupTransientData(Date.now())
     this.sendSnapshot(server)
     this.distributeAvailableWords()
 
     return new Response(null, { status: 101, webSocket: client })
   }
 
-  webSocketMessage(ws: AttachedWebSocket, message: string | ArrayBuffer) {
+  async webSocketMessage(ws: AttachedWebSocket, message: string | ArrayBuffer) {
     let payload: unknown
     try {
       payload = JSON.parse(typeof message === 'string' ? message : new TextDecoder().decode(message))
@@ -191,14 +237,177 @@ export class WordBridgeRoom extends DurableObject {
       return
     }
 
+    if (payload.type === 'feedback') {
+      this.handleFeedback(ws, client, payload)
+      return
+    }
+
     if (payload.type !== 'post') {
       this.sendError(ws, 'unknown_type', '未対応のメッセージ形式です。')
       return
     }
 
+    this.handlePost(ws, client, payload)
+  }
+
+  webSocketClose(ws: WebSocket) {
+    this.clients.delete(ws)
+    this.broadcastStats()
+  }
+
+  webSocketError(ws: WebSocket) {
+    this.clients.delete(ws)
+    this.broadcastStats()
+  }
+
+  private createTables() {
+    this.ctx.storage.sql.exec(`
+      CREATE TABLE IF NOT EXISTS messages (
+        id TEXT PRIMARY KEY,
+        text TEXT NOT NULL,
+        country TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        sender_key TEXT NOT NULL,
+        target_deliveries INTEGER NOT NULL,
+        delivery_count INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX IF NOT EXISTS messages_created_at ON messages(created_at);
+      CREATE TABLE IF NOT EXISTS deliveries (
+        word_id TEXT NOT NULL,
+        recipient_key TEXT NOT NULL,
+        sender_key TEXT NOT NULL,
+        expires_at INTEGER NOT NULL,
+        feedback_action TEXT,
+        PRIMARY KEY (word_id, recipient_key)
+      );
+      CREATE INDEX IF NOT EXISTS deliveries_expiry ON deliveries(expires_at);
+      CREATE TABLE IF NOT EXISTS sender_state (
+        sender_key TEXT PRIMARY KEY,
+        likes INTEGER NOT NULL DEFAULT 0,
+        ban_level INTEGER NOT NULL DEFAULT 0,
+        banned_until INTEGER NOT NULL DEFAULT 0,
+        last_ban_at INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE IF NOT EXISTS reporter_daily_limits (
+        reporter_key TEXT NOT NULL,
+        report_day INTEGER NOT NULL,
+        PRIMARY KEY (reporter_key, report_day)
+      );
+      CREATE TABLE IF NOT EXISTS ban_reports (
+        sender_key TEXT NOT NULL,
+        reporter_key TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (sender_key, reporter_key, created_at)
+      );
+      CREATE INDEX IF NOT EXISTS ban_reports_recent ON ban_reports(sender_key, created_at);
+      CREATE TABLE IF NOT EXISTS post_activity (
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS post_activity_created_at ON post_activity(created_at);
+    `)
+  }
+
+  private async visitorKey(ip: string) {
+    const secret = this.env.IP_HASH_SECRET
+    if (!secret) throw new Error('IP_HASH_SECRET is not configured')
+    const key = await crypto.subtle.importKey(
+      'raw',
+      new TextEncoder().encode(secret),
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['sign'],
+    )
+    const signature = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(ip))
+    return Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, '0')).join('')
+  }
+
+  private saveClient(ws: AttachedWebSocket, client: ClientState) {
+    ws.serializeAttachment(client)
+  }
+
+  private countActiveListeners() {
+    let count = 0
+    for (const client of this.clients.values()) {
+      if (client.active) count += 1
+    }
+    return count
+  }
+
+  private getMessages() {
+    return sqlRows<MessageRow>(
+      this.ctx.storage.sql.exec(
+        'SELECT id, text, country, created_at, sender_key, target_deliveries, delivery_count FROM messages ORDER BY created_at ASC LIMIT ?',
+        MAX_PENDING_WORDS,
+      ),
+    )
+  }
+
+  private getSenderState(senderKey: string): SenderStateRow {
+    const row = sqlRows<SenderStateRow>(
+      this.ctx.storage.sql.exec(
+        'SELECT likes, ban_level, banned_until, last_ban_at FROM sender_state WHERE sender_key = ?',
+        senderKey,
+      ),
+    )[0]
+    return row ?? { likes: 0, ban_level: 0, banned_until: 0, last_ban_at: 0 }
+  }
+
+  private publicWord(word: MessageRow) {
+    return {
+      id: word.id,
+      text: word.text,
+      country: word.country,
+      createdAt: Number(word.created_at),
+      deliveredCount: Number(word.delivery_count),
+      maxDeliveries: Number(word.target_deliveries),
+      feedbackAvailable: true,
+    }
+  }
+
+  private cleanupTransientData(now: number) {
+    this.ctx.storage.sql.exec('DELETE FROM deliveries WHERE expires_at < ?', now)
+    this.ctx.storage.sql.exec('DELETE FROM post_activity WHERE created_at < ?', now - POST_ACTIVITY_WINDOW_MS)
+    this.ctx.storage.sql.exec('DELETE FROM ban_reports WHERE created_at < ?', now - 24 * 60 * 60 * 1000)
+  }
+
+  private send(ws: WebSocket, payload: unknown) {
+    try {
+      ws.send(JSON.stringify(payload))
+    } catch {
+      this.clients.delete(ws)
+    }
+  }
+
+  private sendSnapshot(ws: WebSocket) {
+    const client = this.clients.get(ws)
+    const profile = client ? this.getSenderState(client.visitorKey) : { likes: 0 }
+    this.send(ws, {
+      type: 'state',
+      words: [],
+      serverTime: Date.now(),
+      maxPendingWords: MAX_PENDING_WORDS,
+      maxDeliveriesPerWord: MAX_DELIVERIES_PER_WORD,
+      receiveCooldownMs: RECEIVE_COOLDOWN_MS,
+      activeListeners: this.countActiveListeners(),
+      active: Boolean(client?.active),
+      profile: { likes: Number(profile.likes) },
+    })
+  }
+
+  private handlePost(ws: AttachedWebSocket, client: ClientState, payload: Extract<IncomingPayload, { type: 'post' }>) {
+    const now = Date.now()
+    this.cleanupTransientData(now)
+
+    const senderState = this.getSenderState(client.visitorKey)
+    if (Number(senderState.banned_until) > now) {
+      const until = new Date(Number(senderState.banned_until)).toLocaleDateString('ja-JP')
+      this.sendError(ws, 'sender_banned', `この回線からの送信は${until}まで停止されています。`)
+      return
+    }
+
     if (this.isRateLimited(client)) {
       this.saveClient(ws, client)
-      this.sendError(ws, 'rate_limited', '連続送信を避けるため、少し待ってください。')
+      this.sendError(ws, 'rate_limited', '続けて送信するには、少し時間をおいてください。')
       return
     }
 
@@ -214,133 +423,218 @@ export class WordBridgeRoom extends DurableObject {
       return
     }
 
-    const now = Date.now()
-    const recipients = [...this.clients.values()].filter(
+    const eligibleListeners = [...this.clients.values()].filter(
       (candidate) =>
         candidate.active &&
-        candidate.id !== client.id &&
+        candidate.visitorKey !== client.visitorKey &&
         now - candidate.lastReceivedAt >= RECEIVE_COOLDOWN_MS,
     )
 
-    if (recipients.length === 0) {
-      this.sendError(ws, 'no_active_listeners', '今は受け取れる人がいません。')
+    if (eligibleListeners.length === 0) {
+      this.sendError(ws, 'no_active_listeners', 'いまは受け取れる人がいません。')
       return
     }
 
-    this.words = [
-      ...this.words,
-      {
-        id: createId(),
-        text,
-        country: sanitizeText(payload.country || client.country) || 'unknown',
-        createdAt: now,
-        senderId: client.id,
-        deliveredTo: new Set(),
-      },
-    ].slice(-MAX_WORDS)
+    const recentPosts = sqlRows<{ count: number }>(
+      this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM post_activity WHERE created_at >= ?', now - POST_ACTIVITY_WINDOW_MS),
+    )[0]?.count ?? 0
+    const targetDeliveries = this.deliveryTarget(Number(recentPosts), eligibleListeners.length, Number(senderState.likes))
 
-    this.send(ws, { type: 'posted', serverTime: now })
+    const queued = sqlRows<{ count: number }>(this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM messages'))[0]?.count ?? 0
+    if (Number(queued) >= MAX_PENDING_WORDS) {
+      this.ctx.storage.sql.exec(
+        'DELETE FROM messages WHERE id IN (SELECT id FROM messages ORDER BY created_at ASC LIMIT 1)',
+      )
+    }
+
+    const word: MessageRow = {
+      id: createId(),
+      text,
+      country: sanitizeText(payload.country || client.country) || 'unknown',
+      created_at: now,
+      sender_key: client.visitorKey,
+      target_deliveries: targetDeliveries,
+      delivery_count: 0,
+    }
+    this.ctx.storage.sql.exec(
+      'INSERT INTO messages (id, text, country, created_at, sender_key, target_deliveries, delivery_count) VALUES (?, ?, ?, ?, ?, ?, 0)',
+      word.id,
+      word.text,
+      word.country,
+      word.created_at,
+      word.sender_key,
+      word.target_deliveries,
+    )
+    this.ctx.storage.sql.exec('INSERT INTO post_activity (created_at) VALUES (?)', now)
+
+    this.send(ws, { type: 'posted', serverTime: now, profile: { likes: Number(senderState.likes) } })
     this.distributeAvailableWords()
   }
 
-  webSocketClose(ws: WebSocket) {
-    this.clients.delete(ws)
-    this.broadcastStats()
-  }
-
-  webSocketError(ws: WebSocket) {
-    this.clients.delete(ws)
-    this.broadcastStats()
-  }
-
-  private saveClient(ws: AttachedWebSocket, client: ClientState) {
-    ws.serializeAttachment(client)
-  }
-
-  private countActiveListeners() {
-    let count = 0
-    for (const client of this.clients.values()) {
-      if (client.active) count += 1
-    }
-    return count
-  }
-
-  private publicWord(word: BridgeWord) {
-    return {
-      id: word.id,
-      text: word.text,
-      country: word.country,
-      createdAt: word.createdAt,
-      deliveredCount: word.deliveredTo.size,
-      maxDeliveries: MAX_DELIVERIES_PER_WORD,
-    }
-  }
-
-  private removeFullyDeliveredWords() {
-    this.words = this.words.filter((word) => word.deliveredTo.size < MAX_DELIVERIES_PER_WORD)
-  }
-
-  private send(ws: WebSocket, payload: unknown) {
-    try {
-      ws.send(JSON.stringify(payload))
-    } catch {
-      this.clients.delete(ws)
-    }
-  }
-
-  private sendSnapshot(ws: WebSocket) {
-    const client = this.clients.get(ws)
-    this.send(ws, {
-      type: 'state',
-      words: [],
-      serverTime: Date.now(),
-      maxWords: MAX_WORDS,
-      maxDeliveriesPerWord: MAX_DELIVERIES_PER_WORD,
-      receiveCooldownMs: RECEIVE_COOLDOWN_MS,
-      activeListeners: this.countActiveListeners(),
-      active: Boolean(client?.active),
-    })
+  private deliveryTarget(recentPosts: number, eligibleListeners: number, likes: number) {
+    let target = recentPosts === 0 ? 10 : recentPosts < Math.max(2, eligibleListeners) ? 6 : recentPosts < eligibleListeners * 2 ? 3 : 1
+    if (likes >= 15) target += 2
+    else if (likes >= 5) target += 1
+    return Math.min(MAX_DELIVERIES_PER_WORD, target)
   }
 
   private distributeAvailableWords() {
-    this.removeFullyDeliveredWords()
     const now = Date.now()
+    for (const word of this.getMessages()) {
+      let deliveredCount = Number(word.delivery_count)
+      if (deliveredCount >= Number(word.target_deliveries)) {
+        this.ctx.storage.sql.exec('DELETE FROM messages WHERE id = ?', word.id)
+        continue
+      }
 
-    for (const word of this.words) {
-      if (word.deliveredTo.size >= MAX_DELIVERIES_PER_WORD) continue
+      const deliveredKeys = new Set(
+        sqlRows<{ recipient_key: string }>(
+          this.ctx.storage.sql.exec('SELECT recipient_key FROM deliveries WHERE word_id = ?', word.id),
+        ).map((delivery) => delivery.recipient_key),
+      )
 
       for (const [ws, client] of this.clients) {
         if (!client.active) continue
-        if (word.senderId === client.id) continue
-        if (word.deliveredTo.has(client.id)) continue
+        if (client.visitorKey === word.sender_key) continue
+        if (deliveredKeys.has(client.visitorKey)) continue
         if (now - client.lastReceivedAt < RECEIVE_COOLDOWN_MS) continue
-        if (word.deliveredTo.size >= MAX_DELIVERIES_PER_WORD) break
+        if (deliveredCount >= Number(word.target_deliveries)) break
 
-        word.deliveredTo.add(client.id)
+        deliveredKeys.add(client.visitorKey)
+        deliveredCount += 1
         client.lastReceivedAt = now
         this.saveClient(ws as AttachedWebSocket, client)
+        this.ctx.storage.sql.exec(
+          'INSERT INTO deliveries (word_id, recipient_key, sender_key, expires_at) VALUES (?, ?, ?, ?)',
+          word.id,
+          client.visitorKey,
+          word.sender_key,
+          now + FEEDBACK_WINDOW_MS,
+        )
+        this.ctx.storage.sql.exec('UPDATE messages SET delivery_count = ? WHERE id = ?', deliveredCount, word.id)
         this.send(ws, {
           type: 'word',
-          word: this.publicWord(word),
-          serverTime: Date.now(),
+          word: this.publicWord({ ...word, delivery_count: deliveredCount }),
+          serverTime: now,
           activeListeners: this.countActiveListeners(),
         })
       }
+
+      if (deliveredCount >= Number(word.target_deliveries)) {
+        this.ctx.storage.sql.exec('DELETE FROM messages WHERE id = ?', word.id)
+      }
     }
 
-    this.removeFullyDeliveredWords()
     this.broadcastStats()
+  }
+
+  private handleFeedback(
+    ws: WebSocket,
+    client: ClientState,
+    payload: Extract<IncomingPayload, { type: 'feedback' }>,
+  ) {
+    const action = payload.action === 'like' || payload.action === 'ban' ? payload.action : null
+    const wordId = typeof payload.wordId === 'string' ? payload.wordId : ''
+    if (!action || !wordId) {
+      this.sendError(ws, 'invalid_feedback', 'いいねまたは禁止設定を選んでください。')
+      return
+    }
+
+    const now = Date.now()
+    this.cleanupTransientData(now)
+    const delivery = sqlRows<DeliveryRow>(
+      this.ctx.storage.sql.exec(
+        'SELECT sender_key, feedback_action FROM deliveries WHERE word_id = ? AND recipient_key = ? AND expires_at >= ?',
+        wordId,
+        client.visitorKey,
+        now,
+      ),
+    )[0]
+
+    if (!delivery) {
+      this.sendError(ws, 'feedback_expired', 'この言葉への反応期限が過ぎました。')
+      return
+    }
+    if (delivery.feedback_action) {
+      this.sendError(ws, 'feedback_already_sent', 'この言葉にはすでに反応しています。')
+      return
+    }
+
+    if (action === 'like') {
+      this.ctx.storage.sql.exec(
+        'UPDATE deliveries SET feedback_action = ? WHERE word_id = ? AND recipient_key = ?',
+        'like',
+        wordId,
+        client.visitorKey,
+      )
+      this.ctx.storage.sql.exec(
+        'INSERT INTO sender_state (sender_key, likes) VALUES (?, 1) ON CONFLICT(sender_key) DO UPDATE SET likes = likes + 1',
+        delivery.sender_key,
+      )
+      this.send(ws, { type: 'feedback', wordId, action: 'like' })
+      return
+    }
+
+    const today = dayNumber(now)
+    this.ctx.storage.sql.exec(
+      'INSERT OR IGNORE INTO reporter_daily_limits (reporter_key, report_day) VALUES (?, ?)',
+      client.visitorKey,
+      today,
+    )
+    const usedDailyReport = sqlRows<{ changes: number }>(this.ctx.storage.sql.exec('SELECT changes() AS changes'))[0]?.changes ?? 0
+    if (Number(usedDailyReport) === 0) {
+      this.sendError(ws, 'ban_limit_reached', '禁止設定は1日1回までです。')
+      return
+    }
+
+    this.ctx.storage.sql.exec(
+      'UPDATE deliveries SET feedback_action = ? WHERE word_id = ? AND recipient_key = ?',
+      'ban',
+      wordId,
+      client.visitorKey,
+    )
+    this.ctx.storage.sql.exec(
+      'INSERT INTO ban_reports (sender_key, reporter_key, created_at) VALUES (?, ?, ?)',
+      delivery.sender_key,
+      client.visitorKey,
+      now,
+    )
+
+    const reportCount = sqlRows<{ count: number }>(
+      this.ctx.storage.sql.exec(
+        'SELECT COUNT(*) AS count FROM ban_reports WHERE sender_key = ? AND created_at >= ?',
+        delivery.sender_key,
+        now - 24 * 60 * 60 * 1000,
+      ),
+    )[0]?.count ?? 0
+    let bannedUntil = 0
+
+    if (Number(reportCount) >= BAN_REPORT_THRESHOLD) {
+      const state = this.getSenderState(delivery.sender_key)
+      const previousLevel = now - Number(state.last_ban_at) > BAN_RESET_MS ? 0 : Number(state.ban_level)
+      const nextLevel = Math.min(previousLevel + 1, BAN_DURATIONS_MS.length)
+      bannedUntil = now + BAN_DURATIONS_MS[nextLevel - 1]
+      this.ctx.storage.sql.exec(
+        'INSERT INTO sender_state (sender_key, ban_level, banned_until, last_ban_at) VALUES (?, ?, ?, ?) ON CONFLICT(sender_key) DO UPDATE SET ban_level = excluded.ban_level, banned_until = excluded.banned_until, last_ban_at = excluded.last_ban_at',
+        delivery.sender_key,
+        nextLevel,
+        bannedUntil,
+        now,
+      )
+      this.ctx.storage.sql.exec('DELETE FROM messages WHERE sender_key = ?', delivery.sender_key)
+    }
+
+    this.send(ws, { type: 'feedback', wordId, action: 'ban', bannedUntil })
   }
 
   private broadcastStats() {
     const payload = {
       type: 'stats',
       serverTime: Date.now(),
-      maxWords: MAX_WORDS,
       maxDeliveriesPerWord: MAX_DELIVERIES_PER_WORD,
       receiveCooldownMs: RECEIVE_COOLDOWN_MS,
       activeListeners: this.countActiveListeners(),
-      wordsWaiting: this.words.length,
+      wordsWaiting: this.getMessages().length,
     }
 
     for (const ws of this.clients.keys()) {

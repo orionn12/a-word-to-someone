@@ -9,12 +9,14 @@ type BridgeWord = {
   createdAt: number
   deliveredCount: number
   maxDeliveries: number
+  feedbackAvailable?: boolean
 }
 
 type ServerState = {
   type: 'state'
   words: BridgeWord[]
   activeListeners: number
+  profile: { likes: number }
 }
 
 type ServerWord = {
@@ -31,6 +33,14 @@ type ServerStats = {
 
 type ServerPosted = {
   type: 'posted'
+  profile: { likes: number }
+}
+
+type ServerFeedback = {
+  type: 'feedback'
+  wordId: string
+  action: 'like' | 'ban'
+  bannedUntil?: number
 }
 
 type ServerError = {
@@ -39,7 +49,7 @@ type ServerError = {
   message: string
 }
 
-type ServerPayload = ServerState | ServerWord | ServerStats | ServerPosted | ServerError
+type ServerPayload = ServerState | ServerWord | ServerStats | ServerPosted | ServerFeedback | ServerError
 
 type SpeechRecognitionResultLike = {
   0: { transcript: string }
@@ -134,17 +144,22 @@ const TEXT = {
   idleTitle: '\u307e\u3060\u898b\u3066\u3044\u307e\u3059\u304b\uff1f',
   inputPaused: '\u53d7\u4fe1\u3092\u4e00\u6642\u505c\u6b62\u4e2d\u3067\u3059...',
   inputPlaceholder: '\u8a00\u8449\u3092\u9001\u308b...',
+  like: '\u3044\u3044\u306d',
+  likeSent: '\u3044\u3044\u306d\u6e08\u307f',
   linkBlocked: '\u30ea\u30f3\u30af\u3084\u30ea\u30f3\u30af\u306e\u3088\u3046\u306a\u6587\u5b57\u5217\u306f\u9001\u4fe1\u3067\u304d\u307e\u305b\u3093\u3002',
   noticeEyebrow: '\u56fd\u5185\u5411\u3051\u30b5\u30f3\u30d7\u30eb',
   paused: '\u4e00\u6642\u505c\u6b62\u4e2d',
   secretBlocked: '\u79d8\u5bc6\u60c5\u5831\u3001\u8a8d\u8a3c\u60c5\u5831\u3001\u30ad\u30fc\u3001\u500b\u4eba\u8b58\u5225\u60c5\u5831\u306f\u9001\u4fe1\u3067\u304d\u307e\u305b\u3093\u3002',
   send: '\u9001\u4fe1',
+  senderLikes: '\u3044\u3044\u306d',
   start: '\u7406\u89e3\u3057\u3066\u306f\u3058\u3081\u308b',
   statusConnecting: '\u63a5\u7d9a\u4e2d',
   tagline: '\u305d\u306e\u4e00\u8a00\u304c\u8ab0\u304b\u306b\u5c4a\u304f',
   translateOff: '\u7ffb\u8a33\u30aa\u30d5',
   translateOn: '\u7ffb\u8a33\u30aa\u30f3',
   takeOver: '\u3053\u306e\u30bf\u30d6\u3067\u4f7f\u3046',
+  ban: '\u7981\u6b62\u8a2d\u5b9a',
+  banSent: '\u7981\u6b62\u8a2d\u5b9a\u6e08\u307f',
   voice: '\u97f3\u58f0',
   voiceInputStopped: '\u97f3\u58f0\u5165\u529b\u304c\u505c\u6b62\u3057\u307e\u3057\u305f\u3002',
   voiceInputUnsupported: '\u3053\u306e\u30d6\u30e9\u30a6\u30b6\u3067\u306f\u97f3\u58f0\u5165\u529b\u3092\u5229\u7528\u3067\u304d\u307e\u305b\u3093\u3002',
@@ -312,6 +327,8 @@ function App() {
   const [listening, setListening] = useState(false)
   const [translationEnabled, setTranslationEnabled] = useState(true)
   const [voicePlayback, setVoicePlayback] = useState(false)
+  const [senderLikes, setSenderLikes] = useState(0)
+  const [feedbackByWord, setFeedbackByWord] = useState<Record<string, 'like' | 'ban'>>({})
   const socketRef = useRef<WebSocket | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null)
@@ -376,6 +393,7 @@ function App() {
       const payload = JSON.parse(event.data) as ServerPayload
       if (payload.type === 'state') {
         setActiveListeners(payload.activeListeners)
+        setSenderLikes(payload.profile.likes)
         if (payload.words.length) {
           setWords((current) => [...current, ...payload.words].slice(-MAX_LOCAL_WORDS))
         }
@@ -386,6 +404,12 @@ function App() {
       if (payload.type === 'word') {
         setActiveListeners(payload.activeListeners)
         setWords((current) => [...current, payload.word].slice(-MAX_LOCAL_WORDS))
+      }
+      if (payload.type === 'posted') {
+        setSenderLikes(payload.profile.likes)
+      }
+      if (payload.type === 'feedback') {
+        setFeedbackByWord((current) => ({ ...current, [payload.wordId]: payload.action }))
       }
       if (payload.type === 'error') {
         setError(payload.message)
@@ -645,6 +669,12 @@ function App() {
     resetIdleTimer()
   }
 
+  function sendFeedback(wordId: string, action: 'like' | 'ban') {
+    if (inactive || socketRef.current?.readyState !== WebSocket.OPEN || feedbackByWord[wordId]) return
+    if (action === 'ban' && !window.confirm('\u3053\u306e\u9001\u4fe1\u8005\u3092\u7981\u6b62\u8a2d\u5b9a\u306b\u3057\u307e\u3059\u304b\uff1f\n\u7981\u6b62\u8a2d\u5b9a\u306f1\u65e51\u56de\u307e\u3067\u3067\u3059\u3002')) return
+    socketRef.current.send(JSON.stringify({ type: 'feedback', wordId, action }))
+  }
+
   function submit(event: FormEvent) {
     event.preventDefault()
     sendCurrentWord()
@@ -712,6 +742,9 @@ function App() {
             <span className={connected && !inactive ? 'dot online' : 'dot'} />
             {statusText}
           </div>
+          <div className="sender-likes" title="\u3042\u306a\u305f\u306e\u8a00\u8449\u3078\u306e\u3044\u3044\u306d">
+            {TEXT.senderLikes} {senderLikes}
+          </div>
           <div className="top-actions" aria-label="WordBridge controls">
             <button
               className={translationEnabled ? 'top-icon active' : 'top-icon'}
@@ -741,12 +774,32 @@ function App() {
           <div className="word-stream">
             {displayWords.map((word) => (
               <article className="word-item" key={word.id} tabIndex={-1} aria-label="\u5c4a\u3044\u305f\u8a00\u8449">
-                <p>{word.displayText}</p>
-                <div className="word-meta">
-                  <span>{word.country || 'JP'}</span>
-                  <span>
-                    {word.deliveredCount}/{word.maxDeliveries}\u4eba\u306b\u5c4a\u304d\u307e\u3057\u305f
-                  </span>
+                <div className="word-body">
+                  <p>{word.displayText}</p>
+                  <div className="word-meta">
+                    <span>{word.country || 'JP'}</span>
+                    <span>
+                      {word.deliveredCount}/{word.maxDeliveries}\u4eba\u306b\u5c4a\u304d\u307e\u3057\u305f
+                    </span>
+                  </div>
+                </div>
+                <div className="word-feedback" aria-label="\u5c4a\u3044\u305f\u8a00\u8449\u3078\u306e\u53cd\u5fdc">
+                  <button
+                    className={feedbackByWord[word.id] === 'like' ? 'feedback-button selected' : 'feedback-button'}
+                    type="button"
+                    disabled={inactive || !connected || Boolean(feedbackByWord[word.id])}
+                    onClick={() => sendFeedback(word.id, 'like')}
+                  >
+                    {feedbackByWord[word.id] === 'like' ? TEXT.likeSent : TEXT.like}
+                  </button>
+                  <button
+                    className={feedbackByWord[word.id] === 'ban' ? 'feedback-button selected danger' : 'feedback-button danger'}
+                    type="button"
+                    disabled={inactive || !connected || Boolean(feedbackByWord[word.id])}
+                    onClick={() => sendFeedback(word.id, 'ban')}
+                  >
+                    {feedbackByWord[word.id] === 'ban' ? TEXT.banSent : TEXT.ban}
+                  </button>
                 </div>
               </article>
             ))}
