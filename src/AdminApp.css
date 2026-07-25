@@ -41,6 +41,89 @@
   border-bottom: 1px solid #d8dbd2;
 }
 
+.admin-charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.admin-chart {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid #d8dbd2;
+  border-radius: 7px;
+  background: #fbfcf8;
+}
+
+.admin-chart-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.admin-chart-heading p,
+.admin-chart-heading strong,
+.admin-chart-range,
+.admin-chart-empty {
+  margin: 0;
+}
+
+.admin-chart-heading p,
+.admin-chart-empty,
+.admin-chart-range {
+  color: #697069;
+  font-size: 13px;
+}
+
+.admin-chart-heading strong {
+  font-size: 26px;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-chart-bars {
+  display: flex;
+  align-items: end;
+  gap: 3px;
+  height: 148px;
+  margin-top: 18px;
+  border-bottom: 1px solid #d8dbd2;
+}
+
+.admin-chart-column {
+  display: flex;
+  flex: 1 1 0;
+  align-items: end;
+  height: 100%;
+  min-width: 3px;
+}
+
+.admin-chart-bar {
+  width: 100%;
+  min-height: 3px;
+  background: #1d211e;
+}
+
+.admin-chart:nth-child(2) .admin-chart-bar {
+  background: #28775c;
+}
+
+.admin-chart-range {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 8px;
+}
+
+.admin-chart-empty {
+  min-height: 148px;
+  display: grid;
+  place-items: center;
+  margin-top: 18px;
+  border-bottom: 1px solid #d8dbd2;
+}
+
 .admin-countries-heading {
   display: flex;
   align-items: baseline;
@@ -205,6 +288,10 @@
 @media (max-width: 720px) {
   .admin-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-charts {
+    grid-template-columns: 1fr;
   }
 
   .admin-stat {

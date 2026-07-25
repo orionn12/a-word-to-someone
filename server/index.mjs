@@ -15,6 +15,7 @@ const RATE_LIMIT = 5
 const BAN_REPORT_THRESHOLD = 5
 const BAN_RESET_MS = 30 * 24 * 60 * 60 * 1000
 const BAN_DURATIONS_MS = [3, 7, 14, 30].map((days) => days * 24 * 60 * 60 * 1000)
+const JST_OFFSET_MS = 9 * 60 * 60 * 1000
 
 const SAFETY_RULES = [
   { code: 'link_blocked', message: 'リンクやリンクのような文字列は送信できません。', pattern: /\b(?:https?|ftps?|file|data|blob|javascript|vbscript|chrome|edge|about|ws|wss|magnet|ipfs|smb|ssh|git):|www\.|(?:[a-z0-9-]+\.)+(?:com|net|org|jp|co|io|ai|app|dev|site|xyz|info|biz|gov|edu|tv|me|ly|gg|to|ru|cn|uk|us|de|fr|kr|sg|au|ca|br|in|id|th|vn|ph|tw|hk)\b/i },
@@ -35,6 +36,7 @@ let banReports = []
 let words = []
 let postActivity = []
 let maintenanceMode = false
+const dailyMetrics = new Map()
 
 app.use(express.json())
 app.use((req, res, next) => {
@@ -68,6 +70,7 @@ app.get('/api/stats', (_req, res) => {
     activeListeners: countActiveListeners(),
     activeBans: senderStateValues.filter((state) => state.bannedUntil > now).length,
     connections: clients.size,
+    dailyMetrics: getDailyMetrics(),
     feedbackWaiting: [...deliveries.values()].filter((delivery) => delivery.expiresAt >= now && !delivery.action).length,
     likesTotal: senderStateValues.reduce((total, state) => total + state.likes, 0),
     maintenanceMode,
@@ -124,6 +127,21 @@ function getConnectionsByCountry() {
   return [...connectionsByCountry.entries()]
     .map(([country, connections]) => ({ country, connections }))
     .sort((left, right) => right.connections - left.connections || left.country.localeCompare(right.country))
+}
+
+function jstDay(timestamp) {
+  return new Date(timestamp + JST_OFFSET_MS).toISOString().slice(0, 10)
+}
+
+function incrementDailyMetric(metric, timestamp = Date.now()) {
+  const day = jstDay(timestamp)
+  const current = dailyMetrics.get(day) || { day, connections: 0, messages: 0 }
+  current[metric] += 1
+  dailyMetrics.set(day, current)
+}
+
+function getDailyMetrics() {
+  return [...dailyMetrics.values()].sort((left, right) => left.day.localeCompare(right.day))
 }
 
 function getSenderState(key) {
@@ -225,6 +243,7 @@ wss.on('connection', (ws, req) => {
     recentPosts: [],
   }
   clients.set(ws, client)
+  incrementDailyMetric('connections')
   cleanup(Date.now())
   sendSnapshot(ws)
   distributeAvailableWords()
@@ -334,6 +353,7 @@ wss.on('connection', (ws, req) => {
       deliveredTo: new Set(),
     }].slice(-MAX_PENDING_WORDS)
     postActivity.push(now)
+    incrementDailyMetric('messages', now)
     send(ws, { type: 'posted', profile: { likes: state.likes } })
     distributeAvailableWords()
   })

@@ -1,11 +1,18 @@
 import { useEffect, useState } from 'react'
 import './AdminApp.css'
 
+type DailyMetric = {
+  day: string
+  connections: number
+  messages: number
+}
+
 type AdminStats = {
   activeByCountry: Array<{ country: string; connections: number }>
   activeListeners: number
   activeBans: number
   connections: number
+  dailyMetrics: DailyMetric[]
   feedbackWaiting: number
   likesTotal: number
   maintenanceMode: boolean
@@ -18,7 +25,7 @@ type AdminStats = {
 
 type StatCard = {
   label: string
-  value: Exclude<keyof AdminStats, 'activeByCountry' | 'maintenanceMode' | 'updatedAt'>
+  value: Exclude<keyof AdminStats, 'activeByCountry' | 'dailyMetrics' | 'maintenanceMode' | 'updatedAt'>
 }
 
 const CARDS: StatCard[] = [
@@ -50,11 +57,54 @@ function formatCountry(country: string) {
   }
 }
 
+function DailyChart({
+  data,
+  metric,
+  title,
+}: {
+  data: DailyMetric[]
+  metric: 'connections' | 'messages'
+  title: string
+}) {
+  const maximum = Math.max(1, ...data.map((item) => item[metric]))
+  const latest = data.at(-1)
+
+  return (
+    <section className="admin-chart" aria-label={title}>
+      <header className="admin-chart-heading">
+        <p>{title}</p>
+        <strong>{latest?.[metric] ?? 0}</strong>
+      </header>
+      {data.length ? (
+        <>
+          <div className="admin-chart-bars">
+            {data.map((item) => {
+              const value = item[metric]
+              return (
+                <div className="admin-chart-column" key={item.day} title={item.day + ': ' + value}>
+                  <span className="admin-chart-bar" style={{ height: Math.max(3, (value / maximum) * 100) + '%' }} />
+                </div>
+              )
+            })}
+          </div>
+          <div className="admin-chart-range">
+            <span>{data[0].day}</span>
+            <span>{latest?.day}</span>
+          </div>
+        </>
+      ) : (
+        <p className="admin-chart-empty">{'\u4eca\u65e5\u304b\u3089\u96c6\u8a08\u3092\u958b\u59cb\u3057\u307e\u3059\u3002'}</p>
+      )}
+    </section>
+  )
+}
+
 function App() {
   const [stats, setStats] = useState<AdminStats | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [changingMaintenance, setChangingMaintenance] = useState(false)
+  const recentDailyMetrics = stats?.dailyMetrics.slice(-30) ?? []
 
   async function loadStats() {
     setLoading(true)
@@ -125,6 +175,19 @@ function App() {
                   <strong>{stats?.[card.value] ?? '-'}</strong>
                 </article>
               ))}
+            </div>
+
+            <div className="admin-charts">
+              <DailyChart
+                data={recentDailyMetrics}
+                metric="connections"
+                title={'\u65e5\u5225\u63a5\u7d9a\u6570'}
+              />
+              <DailyChart
+                data={recentDailyMetrics}
+                metric="messages"
+                title={'\u65e5\u5225\u9001\u4fe1\u30e1\u30c3\u30bb\u30fc\u30b8\u6570'}
+              />
             </div>
 
             <section className="admin-countries" aria-label={'\u56fd\u5225\u306e\u63a5\u7d9a\u6570'}>

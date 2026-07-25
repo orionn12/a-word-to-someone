@@ -44,6 +44,7 @@ type AdminStats = {
   activeListeners: number
   activeBans: number
   connections: number
+  dailyMetrics: Array<{ day: string; connections: number; messages: number }>
   feedbackWaiting: number
   likesTotal: number
   maintenanceMode: boolean
@@ -68,6 +69,7 @@ type AccessKey = JsonWebKey & { kid?: string }
 
 const ADMIN_HOST = 'admin.wordbridge.studio-orionn.com'
 const ACCESS_KEY_CACHE_MS = 60 * 60 * 1000
+const JST_OFFSET_MS = 9 * 60 * 60 * 1000
 let accessKeyCache: { keys: AccessKey[]; fetchedAt: number } | null = null
 const MAINTENANCE_PAGE = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WordBridge</title><style>body{margin:0;min-height:100svh;display:grid;place-items:center;background:#050505;color:#f4f4f1;font-family:system-ui,sans-serif;text-align:center}main{padding:24px}h1{margin:0;font-size:32px}p{margin:12px 0 0;color:#aaa9a4}</style></head><body><main><h1>ただいまメンテナンス中です</h1><p>しばらくしてから、もう一度お試しください。</p></main></body></html>`
 
@@ -154,6 +156,10 @@ function isBridgePayload(value: unknown): value is IncomingPayload {
 
 function countryFromRequest(request: Request) {
   return request.headers.get('cf-ipcountry') || 'unknown'
+}
+
+function jstDay(timestamp: number) {
+  return new Date(timestamp + JST_OFFSET_MS).toISOString().slice(0, 10)
 }
 
 function ipFromRequest(request: Request) {
@@ -351,7 +357,9 @@ export class WordBridgeRoom extends DurableObject {
     server.serializeAttachment(clientState)
     this.ctx.acceptWebSocket(server)
     this.clients.set(server, clientState)
-    this.cleanupTransientData(Date.now())
+    const now = Date.now()
+    this.recordDailyConnection(now)
+    this.cleanupTransientData(now)
     this.sendSnapshot(server)
     this.distributeAvailableWords()
 
@@ -461,6 +469,11 @@ export class WordBridgeRoom extends DurableObject {
         setting_key TEXT PRIMARY KEY,
         setting_value INTEGER NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS daily_metrics (
+        day TEXT PRIMARY KEY,
+        connections INTEGER NOT NULL DEFAULT 0,
+        messages INTEGER NOT NULL DEFAULT 0
+      );
     `)
   }
 
@@ -556,6 +569,13 @@ export class WordBridgeRoom extends DurableObject {
 
   private getAdminStats(): AdminStats {
     const now = Date.now()
+    const dailyMetrics = sqlRows<{ day: string; connections: number; messages: number }>(
+      this.ctx.storage.sql.exec('SELECT day, connections, messages FROM daily_metrics ORDER BY day ASC'),
+    ).map((metric) => ({
+      day: metric.day,
+      connections: Number(metric.connections),
+      messages: Number(metric.messages),
+    }))
     const queuedWords = Number(
       sqlRows<{ count: number }>(this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM messages'))[0]?.count ?? 0,
     )
@@ -598,6 +618,7 @@ export class WordBridgeRoom extends DurableObject {
       activeListeners: this.countActiveListeners(),
       activeBans,
       connections: this.clients.size,
+      dailyMetrics,
       feedbackWaiting,
       likesTotal,
       maintenanceMode: this.isMaintenanceMode(),
@@ -607,6 +628,20 @@ export class WordBridgeRoom extends DurableObject {
       reportsLast24Hours,
       updatedAt: now,
     }
+  }
+
+  private recordDailyConnection(timestamp: number) {
+    this.ctx.storage.sql.exec(
+      'INSERT INTO daily_metrics (day, connections, messages) VALUES (?, 1, 0) ON CONFLICT(day) DO UPDATE SET connections = connections + 1',
+      jstDay(timestamp),
+    )
+  }
+
+  private recordDailyMessage(timestamp: number) {
+    this.ctx.storage.sql.exec(
+      'INSERT INTO daily_metrics (day, connections, messages) VALUES (?, 0, 1) ON CONFLICT(day) DO UPDATE SET messages = messages + 1',
+      jstDay(timestamp),
+    )
   }
 
   private getConnectionsByCountry() {
@@ -716,6 +751,7 @@ export class WordBridgeRoom extends DurableObject {
       word.target_deliveries,
     )
     this.ctx.storage.sql.exec('INSERT INTO post_activity (created_at) VALUES (?)', now)
+    this.recordDailyMessage(now)
 
     this.send(ws, { type: 'posted', serverTime: now, profile: { likes: Number(senderState.likes) } })
     this.distributeAvailableWords()
