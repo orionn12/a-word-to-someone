@@ -24,3 +24,16 @@ jobs:
       - run: npm audit --audit-level=high
       - run: npm run lint
       - run: npm run build
+
+  public-baseline-scan:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Run passive public-site baseline scan
+        uses: zaproxy/action-baseline@f948cb8d66e25e330a23e64e3fc72a5c0018b16d # pinned upstream commit
+        with:
+          target: https://wordbridge.studio-orionn.com
+          allow_issue_writing: false
+          fail_action: true
+          artifact_name: wordbridge-zap-baseline

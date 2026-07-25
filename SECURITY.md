@@ -19,7 +19,7 @@ Before accepting real payments, the operator must complete and keep these contro
 2. Keep the Cloudflare Access policy limited to the operator's email address. Review admin access and MFA devices at least monthly.
 3. Keep Windows security updates and Microsoft Defender real-time protection enabled on development devices. Run a full scan before releases and after a suspected compromise.
 4. Use only Stripe-hosted payment pages. Confirm Stripe Radar protections and required authentication settings in Stripe before making a link public.
-5. Review the GitHub Actions Security checks workflow and Dependabot pull requests weekly. Resolve high-severity audit findings before deployment.
+5. Review the weekly GitHub Actions dependency audit and passive OWASP ZAP public-site baseline report, plus Dependabot pull requests. Resolve high-severity audit findings before deployment.
 6. Perform a documented source-code review before every production release. Schedule an independent vulnerability assessment before material feature expansion or at least annually.
 
 ## Incident response
