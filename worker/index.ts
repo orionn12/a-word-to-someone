@@ -228,7 +228,10 @@ function isSensitivePath(pathname: string) {
 
 function securityHeaders(headers?: HeadersInit, admin = false) {
   const result = new Headers(headers)
-  result.set('content-security-policy', "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:")
+  result.set('content-security-policy', "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' wss://wordbridge.studio-orionn.com")
+  result.set('cross-origin-embedder-policy', 'require-corp')
+  result.set('cross-origin-opener-policy', 'same-origin')
+  result.set('cross-origin-resource-policy', 'same-origin')
   result.set('permissions-policy', 'camera=(), geolocation=(), payment=(), usb=(), microphone=(self)')
   result.set('referrer-policy', 'no-referrer')
   result.set('strict-transport-security', 'max-age=31536000; includeSubDomains')
@@ -240,19 +243,30 @@ function securityHeaders(headers?: HeadersInit, admin = false) {
 
 function securedResponse(response: Response, admin = false) {
   if (response.webSocket) return response
+  const headers = securityHeaders(response.headers, admin)
+  const contentType = headers.get('content-type')?.toLowerCase() ?? ''
+  if (admin || contentType.includes('text/html') || contentType.includes('application/json')) {
+    headers.set('cache-control', 'no-store')
+  } else if (contentType.includes('text/css') || contentType.includes('javascript')) {
+    headers.set('cache-control', 'public, max-age=31536000, immutable')
+  }
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
-    headers: securityHeaders(response.headers, admin),
+    headers,
   })
 }
 
 function securedJson(value: unknown, init?: ResponseInit, admin = false) {
-  return Response.json(value, { ...init, headers: securityHeaders(init?.headers, admin) })
+  const headers = securityHeaders(init?.headers, admin)
+  headers.set('cache-control', 'no-store')
+  return Response.json(value, { ...init, headers })
 }
 
 function securedText(value: string, init?: ResponseInit, admin = false) {
-  return new Response(value, { ...init, headers: securityHeaders(init?.headers, admin) })
+  const headers = securityHeaders(init?.headers, admin)
+  headers.set('cache-control', 'no-store')
+  return new Response(value, { ...init, headers })
 }
 
 function dayNumber(timestamp: number) {

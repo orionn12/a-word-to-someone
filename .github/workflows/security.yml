@@ -34,6 +34,7 @@ jobs:
         uses: zaproxy/action-baseline@f948cb8d66e25e330a23e64e3fc72a5c0018b16d # pinned upstream commit
         with:
           target: https://wordbridge.studio-orionn.com
+          rules_file_name: .zap-baseline-rules.tsv
           allow_issue_writing: false
           fail_action: true
           artifact_name: wordbridge-zap-baseline
