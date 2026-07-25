@@ -834,6 +834,9 @@ function App() {
             <header className="dialog-header">
               <h2 id="privacy-title">{targetLanguage === 'ja' ? '\u30d7\u30e9\u30a4\u30d0\u30b7\u30fc\u30dd\u30ea\u30b7\u30fc' : 'Privacy policy'}</h2>
               <button className="dialog-close" type="button" onClick={() => setDialog(null)} aria-label="Close">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
                 ×
               </button>
             </header>
@@ -852,6 +855,9 @@ function App() {
             <header className="dialog-header">
               <h2 id="comment-title">{'\u5236\u4f5c\u8005\u3078\u30b3\u30e1\u30f3\u30c8'}</h2>
               <button className="dialog-close" type="button" onClick={() => setDialog(null)} aria-label="Close">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
                 ×
               </button>
             </header>
