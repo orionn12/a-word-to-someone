@@ -40,6 +40,7 @@ type DeliveryRow = {
 }
 
 type AdminStats = {
+  activeByCountry: Array<{ country: string; connections: number }>
   activeListeners: number
   activeBans: number
   connections: number
@@ -593,6 +594,7 @@ export class WordBridgeRoom extends DurableObject {
     )
 
     return {
+      activeByCountry: this.getConnectionsByCountry(),
       activeListeners: this.countActiveListeners(),
       activeBans,
       connections: this.clients.size,
@@ -605,6 +607,17 @@ export class WordBridgeRoom extends DurableObject {
       reportsLast24Hours,
       updatedAt: now,
     }
+  }
+
+  private getConnectionsByCountry() {
+    const connectionsByCountry = new Map<string, number>()
+    for (const client of this.clients.values()) {
+      const country = client.country || 'unknown'
+      connectionsByCountry.set(country, (connectionsByCountry.get(country) ?? 0) + 1)
+    }
+    return [...connectionsByCountry.entries()]
+      .map(([country, connections]) => ({ country, connections }))
+      .sort((left, right) => right.connections - left.connections || left.country.localeCompare(right.country))
   }
 
   private send(ws: WebSocket, payload: unknown) {

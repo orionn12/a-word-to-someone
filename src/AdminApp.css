@@ -34,6 +34,66 @@
   background: #fbfcf8;
 }
 
+.admin-countries {
+  margin-top: 12px;
+  padding: 20px;
+  border-top: 1px solid #d8dbd2;
+  border-bottom: 1px solid #d8dbd2;
+}
+
+.admin-countries-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.admin-countries-heading p,
+.admin-countries-heading strong,
+.admin-country-list,
+.admin-country-empty {
+  margin: 0;
+}
+
+.admin-countries-heading p,
+.admin-country-empty {
+  color: #697069;
+  font-size: 13px;
+}
+
+.admin-countries-heading strong {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-country-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  margin-top: 14px;
+  padding: 1px;
+  background: #d8dbd2;
+  list-style: none;
+}
+
+.admin-country-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 48px;
+  padding: 0 14px;
+  background: #fbfcf8;
+}
+
+.admin-country-list strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-country-empty {
+  margin-top: 14px;
+}
+
 .admin-maintenance p {
   margin: 0;
   color: #697069;
@@ -158,5 +218,9 @@
   .admin-maintenance {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .admin-country-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

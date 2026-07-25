@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import './AdminApp.css'
 
 type AdminStats = {
+  activeByCountry: Array<{ country: string; connections: number }>
   activeListeners: number
   activeBans: number
   connections: number
@@ -17,7 +18,7 @@ type AdminStats = {
 
 type StatCard = {
   label: string
-  value: Exclude<keyof AdminStats, 'maintenanceMode' | 'updatedAt'>
+  value: Exclude<keyof AdminStats, 'activeByCountry' | 'maintenanceMode' | 'updatedAt'>
 }
 
 const CARDS: StatCard[] = [
@@ -38,6 +39,15 @@ function formatTime(timestamp: number) {
     minute: '2-digit',
     second: '2-digit',
   }).format(timestamp)
+}
+
+function formatCountry(country: string) {
+  if (country === 'unknown') return '\u4e0d\u660e'
+  try {
+    return new Intl.DisplayNames(['ja'], { type: 'region' }).of(country) ?? country
+  } catch {
+    return country
+  }
 }
 
 function App() {
@@ -96,7 +106,7 @@ function App() {
       <header className="admin-topbar">
         <div>
           <p className="admin-brand">WordBridge</p>
-          <p className="admin-title">\u904b\u55b6\u72b6\u614b</p>
+          <p className="admin-title">{'\u904b\u55b6\u72b6\u614b'}</p>
         </div>
         <button className="admin-refresh" type="button" onClick={loadStats} disabled={loading || changingMaintenance}>
           {loading ? '\u66f4\u65b0\u4e2d' : '\u66f4\u65b0'}
@@ -117,9 +127,28 @@ function App() {
               ))}
             </div>
 
+            <section className="admin-countries" aria-label={'\u56fd\u5225\u306e\u63a5\u7d9a\u6570'}>
+              <div className="admin-countries-heading">
+                <p>{'\u56fd\u5225\u306e\u63a5\u7d9a\u6570'}</p>
+                <strong>{stats ? String(stats.connections) + '\u4eba' : '-'}</strong>
+              </div>
+              {stats?.activeByCountry.length ? (
+                <ul className="admin-country-list">
+                  {stats.activeByCountry.map((entry) => (
+                    <li key={entry.country}>
+                      <span>{formatCountry(entry.country)}</span>
+                      <strong>{entry.connections}</strong>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="admin-country-empty">{'\u63a5\u7d9a\u4e2d\u306e\u4eba\u306f\u3044\u307e\u305b\u3093\u3002'}</p>
+              )}
+            </section>
+
             <div className="admin-maintenance">
               <div>
-                <p>\u516c\u958b\u72b6\u614b</p>
+                <p>{'\u516c\u958b\u72b6\u614b'}</p>
                 <strong>{stats?.maintenanceMode ? '\u30e1\u30f3\u30c6\u30ca\u30f3\u30b9\u4e2d' : '\u516c\u958b\u4e2d'}</strong>
               </div>
               <button
@@ -132,7 +161,7 @@ function App() {
               </button>
             </div>
 
-            {stats && <p className="admin-updated">\u6700\u7d42\u66f4\u65b0 {formatTime(stats.updatedAt)}</p>}
+            {stats && <p className="admin-updated">{'\u6700\u7d42\u66f4\u65b0'} {formatTime(stats.updatedAt)}</p>}
           </>
         )}
       </section>

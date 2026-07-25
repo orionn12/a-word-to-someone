@@ -64,6 +64,7 @@ app.get('/api/stats', (_req, res) => {
   cleanup(now)
   const senderStateValues = [...senderStates.values()]
   res.json({
+    activeByCountry: getConnectionsByCountry(),
     activeListeners: countActiveListeners(),
     activeBans: senderStateValues.filter((state) => state.bannedUntil > now).length,
     connections: clients.size,
@@ -112,6 +113,17 @@ function getSafetyBlock(value) {
 
 function countActiveListeners() {
   return [...clients.values()].filter((client) => client.active).length
+}
+
+function getConnectionsByCountry() {
+  const connectionsByCountry = new Map()
+  for (const client of clients.values()) {
+    const country = client.country || 'unknown'
+    connectionsByCountry.set(country, (connectionsByCountry.get(country) || 0) + 1)
+  }
+  return [...connectionsByCountry.entries()]
+    .map(([country, connections]) => ({ country, connections }))
+    .sort((left, right) => right.connections - left.connections || left.country.localeCompare(right.country))
 }
 
 function getSenderState(key) {
