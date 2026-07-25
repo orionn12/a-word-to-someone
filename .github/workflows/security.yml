@@ -30,6 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - uses: actions/checkout@v5
       - name: Run passive public-site baseline scan
         uses: zaproxy/action-baseline@f948cb8d66e25e330a23e64e3fc72a5c0018b16d # pinned upstream commit
         with:

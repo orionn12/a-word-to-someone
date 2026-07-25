@@ -120,9 +120,12 @@ function DailyChart({
           <div className="admin-chart-bars">
             {data.map((item) => {
               const value = item[metric]
+              const height = Math.max(3, (value / maximum) * 100)
               return (
                 <div className="admin-chart-column" key={item.day} title={item.day + ': ' + value}>
-                  <span className="admin-chart-bar" style={{ height: Math.max(3, (value / maximum) * 100) + '%' }} />
+                  <svg className="admin-chart-bar" viewBox="0 0 1 100" preserveAspectRatio="none" aria-hidden="true">
+                    <rect x="0" y={100 - height} width="1" height={height} />
+                  </svg>
                 </div>
               )
             })}

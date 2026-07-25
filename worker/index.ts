@@ -228,7 +228,7 @@ function isSensitivePath(pathname: string) {
 
 function securityHeaders(headers?: HeadersInit, admin = false) {
   const result = new Headers(headers)
-  result.set('content-security-policy', "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' wss://wordbridge.studio-orionn.com")
+  result.set('content-security-policy', "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self'; connect-src 'self' wss://wordbridge.studio-orionn.com")
   result.set('cross-origin-embedder-policy', 'require-corp')
   result.set('cross-origin-opener-policy', 'same-origin')
   result.set('cross-origin-resource-policy', 'same-origin')
@@ -245,8 +245,10 @@ function securedResponse(response: Response, admin = false) {
   if (response.webSocket) return response
   const headers = securityHeaders(response.headers, admin)
   const contentType = headers.get('content-type')?.toLowerCase() ?? ''
-  if (admin || contentType.includes('text/html') || contentType.includes('application/json')) {
+  if (admin || contentType.includes('application/json')) {
     headers.set('cache-control', 'no-store')
+  } else if (contentType.includes('text/html')) {
+    headers.set('cache-control', 'public, max-age=300')
   } else if (contentType.includes('text/css') || contentType.includes('javascript')) {
     headers.set('cache-control', 'public, max-age=31536000, immutable')
   }
@@ -265,7 +267,7 @@ function securedJson(value: unknown, init?: ResponseInit, admin = false) {
 
 function securedText(value: string, init?: ResponseInit, admin = false) {
   const headers = securityHeaders(init?.headers, admin)
-  headers.set('cache-control', 'no-store')
+  if (!headers.has('cache-control')) headers.set('cache-control', 'no-store')
   return new Response(value, { ...init, headers })
 }
 
@@ -441,6 +443,20 @@ export default {
       if (!env.IP_HASH_SECRET) return securedJson({ ok: false, error: 'IP_HASH_SECRET is not configured' }, { status: 503 })
       const id = env.ROOM.idFromName('global')
       return securedResponse(await env.ROOM.get(id).fetch(request))
+    }
+
+    if (url.pathname === '/robots.txt') {
+      if (request.method !== 'GET' && request.method !== 'HEAD') return securedText('Method not allowed', { status: 405 })
+      return securedText('User-agent: *\nDisallow: /admin\n', {
+        headers: { 'content-type': 'text/plain; charset=UTF-8', 'cache-control': 'public, max-age=86400' },
+      })
+    }
+
+    if (url.pathname === '/sitemap.xml') {
+      if (request.method !== 'GET' && request.method !== 'HEAD') return securedText('Method not allowed', { status: 405 })
+      return securedText('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://wordbridge.studio-orionn.com/</loc></url></urlset>', {
+        headers: { 'content-type': 'application/xml; charset=UTF-8', 'cache-control': 'public, max-age=86400' },
+      })
     }
 
     if (request.method !== 'GET' && request.method !== 'HEAD') return securedText('Method not allowed', { status: 405 })

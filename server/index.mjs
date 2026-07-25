@@ -61,7 +61,7 @@ function isSensitivePath(pathname) {
 app.disable('x-powered-by')
 app.use((req, res, next) => {
   res.set({
-    'content-security-policy': "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://localhost:4173",
+    'content-security-policy': "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self'; connect-src 'self' ws://localhost:4173",
     'cross-origin-embedder-policy': 'require-corp',
     'cross-origin-opener-policy': 'same-origin',
     'cross-origin-resource-policy': 'same-origin',
@@ -88,7 +88,23 @@ app.use((req, res, next) => {
     .type('html')
     .send('<!doctype html><html lang="en"><meta charset="utf-8"><title>WordBridge</title><body><main><p>WordBridge</p><h1>Maintenance in progress</h1><p>Please try again later.</p></main></body></html>')
 })
-app.use(express.static('dist'))
+app.get('/robots.txt', (_req, res) => {
+  res.set('cache-control', 'public, max-age=86400').type('text').send('User-agent: *\nDisallow: /admin\n')
+})
+
+app.get('/sitemap.xml', (_req, res) => {
+  res
+    .set('cache-control', 'public, max-age=86400')
+    .type('application/xml')
+    .send('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>http://localhost:4173/</loc></url></urlset>')
+})
+
+app.use(express.static('dist', {
+  setHeaders(res, filePath) {
+    if (filePath.endsWith('.html')) res.setHeader('cache-control', 'public, max-age=300')
+    else if (filePath.endsWith('.css') || filePath.endsWith('.js')) res.setHeader('cache-control', 'public, max-age=31536000, immutable')
+  },
+}))
 
 app.get('/health', (_req, res) => {
   res.json({
