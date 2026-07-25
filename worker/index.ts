@@ -445,6 +445,10 @@ export default {
       return securedResponse(await env.ROOM.get(id).fetch(request))
     }
 
+    if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) {
+      return securedText('Not found', { status: 404 })
+    }
+
     if (url.pathname === '/robots.txt') {
       if (request.method !== 'GET' && request.method !== 'HEAD') return securedText('Method not allowed', { status: 405 })
       return securedText('User-agent: *\nDisallow: /admin\n', {
