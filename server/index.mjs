@@ -10,6 +10,10 @@ const RECEIVE_COOLDOWN_MS = 30_000
 const FEEDBACK_WINDOW_MS = 24 * 60 * 60 * 1000
 const POST_ACTIVITY_WINDOW_MS = 5 * 60 * 1000
 const MAX_TEXT_LENGTH = 220
+const MAX_COMMENT_LENGTH = 800
+const COMMENT_WINDOW_MS = 24 * 60 * 60 * 1000
+const MAX_COMMENTS_PER_IP_PER_DAY = 3
+const COMMENT_IP_RETENTION_MS = 90 * 24 * 60 * 60 * 1000
 const RATE_WINDOW_MS = 60_000
 const RATE_LIMIT = 5
 const BAN_REPORT_THRESHOLD = 5
@@ -37,6 +41,7 @@ let words = []
 let postActivity = []
 let maintenanceMode = false
 const dailyMetrics = new Map()
+const comments = []
 
 app.use(express.json())
 app.use((req, res, next) => {
@@ -80,6 +85,43 @@ app.get('/api/stats', (_req, res) => {
     reportsLast24Hours: banReports.length,
     updatedAt: now,
   })
+})
+
+app.get('/api/comments', (_req, res) => {
+  const now = Date.now()
+  for (const comment of comments) {
+    if (comment.createdAt < now - COMMENT_IP_RETENTION_MS) comment.ipAddress = 'expired'
+  }
+  res.json([...comments].sort((left, right) => right.createdAt - left.createdAt).slice(0, 200))
+})
+
+app.post('/api/comment', (req, res) => {
+  const text = String(req.body?.text ?? '')
+    .replace(/\r\n?/g, '\n')
+    .split('')
+    .filter((char) => char.charCodeAt(0) >= 32 || char === '\n')
+    .join('')
+    .trim()
+    .slice(0, MAX_COMMENT_LENGTH)
+  const safetyBlock = getSafetyBlock(text)
+  if (!text) return res.status(400).json({ error: 'Comment is empty' })
+  if (safetyBlock) return res.status(400).json({ error: safetyBlock.message })
+
+  const now = Date.now()
+  const ipAddress = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? 'local-development')
+    .split(',')[0]
+    .trim()
+  const count = comments.filter((comment) => comment.ipAddress === ipAddress && comment.createdAt >= now - COMMENT_WINDOW_MS).length
+  if (count >= MAX_COMMENTS_PER_IP_PER_DAY) return res.status(429).json({ error: 'Comment limit reached' })
+
+  comments.push({
+    id: randomUUID(),
+    body: text,
+    country: String(req.headers['cf-ipcountry'] ?? 'unknown'),
+    ipAddress,
+    createdAt: now,
+  })
+  res.json({ ok: true })
 })
 
 app.post('/api/maintenance', (req, res) => {

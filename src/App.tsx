@@ -132,6 +132,7 @@ const HEARTBEAT_MS = 2000
 const ACTIVE_TAB_STALE_MS = 7000
 const ACTIVE_TAB_KEY = 'wordbridge.activeTab'
 const MAX_LOCAL_WORDS = 5
+const MAX_COMMENT_LENGTH = 800
 const TEXT = {
   addressBlocked: '\u30e1\u30fc\u30eb\u30a2\u30c9\u30ec\u30b9\u3001IP\u30a2\u30c9\u30ec\u30b9\u3001\u30ed\u30fc\u30ab\u30eb\u30db\u30b9\u30c8\u306f\u9001\u4fe1\u3067\u304d\u307e\u305b\u3093\u3002',
   appNotice: '\u3053\u3053\u306f\u516c\u958b\u306b\u8fd1\u3044\u8a00\u8449\u306e\u6d41\u308c\u3067\u3059\u3002\u500b\u4eba\u60c5\u5831\u3001\u6a5f\u5bc6\u60c5\u5831\u3001\u30d1\u30b9\u30ef\u30fc\u30c9\u3001\u696d\u52d9\u79d8\u5bc6\u3001\u9055\u6cd5\u307e\u305f\u306f\u6709\u5bb3\u306a\u5185\u5bb9\u306f\u5165\u529b\u3057\u306a\u3044\u3067\u304f\u3060\u3055\u3044\u3002',
@@ -170,6 +171,24 @@ const TEXT = {
   voiceListening: '\u97f3\u58f0\u5165\u529b\u4e2d',
   voiceStart: '\u97f3\u58f0\u5165\u529b\u3092\u958b\u59cb',
 }
+
+const PRIVACY_POLICY_JA = [
+  '\u672c\u30b5\u30fc\u30d3\u30b9\u306f\u3001\u77ed\u3044\u8a00\u8449\u3092\u4ed6\u306e\u5229\u7528\u8005\u306b\u5c4a\u3051\u308b\u305f\u3081\u306e\u516c\u958b\u578b\u30b5\u30fc\u30d3\u30b9\u3067\u3059\u3002\u500b\u4eba\u60c5\u5831\u3001\u6a5f\u5bc6\u60c5\u5831\u3001\u8a8d\u8a3c\u60c5\u5831\u3092\u6295\u7a3f\u3057\u306a\u3044\u3067\u304f\u3060\u3055\u3044\u3002',
+  '\u901a\u5e38\u306e\u6295\u7a3f\u306f\u3001\u5c4a\u304f\u76f8\u624b\u304c\u6c7a\u307e\u308b\u3068\u914d\u4fe1\u5bfe\u8c61\u304b\u3089\u524a\u9664\u3055\u308c\u307e\u3059\u3002\u4e0d\u6b63\u5229\u7528\u9632\u6b62\u306e\u305f\u3081\u3001\u63a5\u7d9a\u5143IP\u30a2\u30c9\u30ec\u30b9\u304b\u3089\u5fa9\u5143\u3067\u304d\u306a\u3044\u8b58\u5225\u5b50\u3092\u4f5c\u308a\u3001\u9001\u4fe1\u505c\u6b62\u3084\u53cd\u5fdc\u306e\u96c6\u8a08\u306b\u4f7f\u7528\u3057\u307e\u3059\u3002',
+  '\u5229\u7528\u4e2d\u306f\u3001\u63a5\u7d9a\u5143\u306e\u56fd\u30fb\u5730\u57df\u60c5\u5831\u3092\u3001\u914d\u4fe1\u3068\u63a5\u7d9a\u72b6\u6cc1\u306e\u8868\u793a\u306e\u305f\u3081\u306b\u53d6\u5f97\u3057\u307e\u3059\u3002\u3053\u308c\u306f\u4f4f\u6240\u3084\u6b63\u78ba\u306a\u4f4d\u7f6e\u3092\u793a\u3059\u3082\u306e\u3067\u306f\u3042\u308a\u307e\u305b\u3093\u3002',
+  '\u30cf\u30fc\u30c8\u3001\u7981\u6b62\u8a2d\u5b9a\u3001\u63a5\u7d9a\u72b6\u6cc1\u306f\u30b5\u30fc\u30d3\u30b9\u306e\u5b89\u5168\u3068\u904b\u55b6\u306e\u305f\u3081\u306b\u96c6\u8a08\u3057\u307e\u3059\u3002\u7981\u6b62\u8a2d\u5b9a\u306f\u4e0d\u6b63\u5229\u7528\u9632\u6b62\u306e\u305f\u3081\u306e\u81ea\u52d5\u7684\u306a\u5229\u7528\u5236\u9650\u306b\u4f7f\u7528\u3057\u307e\u3059\u3002',
+  '\u5236\u4f5c\u8005\u3078\u306e\u30b3\u30e1\u30f3\u30c8\u3092\u9001\u308b\u5834\u5408\u306f\u3001\u30b3\u30e1\u30f3\u30c8\u672c\u6587\u3001\u56fd\u30fb\u5730\u57df\u3001\u63a5\u7d9a\u5143IP\u30a2\u30c9\u30ec\u30b9\u3001\u9001\u4fe1\u6642\u523b\u3092\u3001\u8fd4\u4fe1\u30fb\u4e0d\u6b63\u5229\u7528\u5bfe\u5fdc\u30fb\u904b\u55b6\u6539\u5584\u306e\u305f\u3081\u306b\u4fdd\u5b58\u3057\u307e\u3059\u3002IP\u30a2\u30c9\u30ec\u30b9\u306f\u9001\u4fe1\u304b\u308990\u65e5\u5f8c\u306b\u7ba1\u7406\u753b\u9762\u304b\u3089\u9664\u5916\u3055\u308c\u307e\u3059\u3002',
+  '\u672c\u30dd\u30ea\u30b7\u30fc\u306f\u3059\u3079\u3066\u306e\u56fd\u3084\u5730\u57df\u306e\u6cd5\u5f8b\u4e0a\u306e\u7d50\u8ad6\u3092\u4fdd\u8a3c\u3059\u308b\u3082\u306e\u3067\u306f\u3042\u308a\u307e\u305b\u3093\u3002\u30b5\u30fc\u30d3\u30b9\u306e\u5229\u7528\u306b\u306f\u3001\u304a\u4f4f\u307e\u3044\u306e\u5730\u57df\u3067\u9069\u7528\u3055\u308c\u308b\u6cd5\u5f8b\u304c\u4f75\u305b\u3066\u9069\u7528\u3055\u308c\u307e\u3059\u3002',
+]
+
+const PRIVACY_POLICY_EN = [
+  'This is a public service for sending short words to other people. Do not submit personal, confidential, or authentication information.',
+  'Normal posts are removed from delivery once their recipients have been selected. To prevent abuse, the service creates a non-reversible identifier from the connection IP address for sending limits and feedback aggregation.',
+  'While using the service, country or region information from the connection is used for delivery and connection status. It does not show an address or precise location.',
+  'Heart reactions, safety reports, and connection status are aggregated for service safety and operations. Safety reports can trigger automated posting restrictions.',
+  'When sending a comment to the creator, the comment, country or region, connection IP address, and submission time are stored for replies, abuse response, and service improvement. The IP address is removed from the admin view after 90 days.',
+  'This policy does not guarantee a legal conclusion in every country or region. Laws applicable where you live may also apply to your use of the service.',
+]
 
 const SAFETY_RULES = [
   {
@@ -334,6 +353,11 @@ function App() {
   const [voicePlayback, setVoicePlayback] = useState(false)
   const [senderLikes, setSenderLikes] = useState(0)
   const [feedbackByWord, setFeedbackByWord] = useState<Record<string, 'like' | 'ban'>>({})
+  const [dialog, setDialog] = useState<'privacy' | 'comment' | null>(null)
+  const [policyParagraphs, setPolicyParagraphs] = useState<string[]>([])
+  const [commentText, setCommentText] = useState('')
+  const [commentStatus, setCommentStatus] = useState('')
+  const [commentSending, setCommentSending] = useState(false)
   const socketRef = useRef<WebSocket | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null)
@@ -354,7 +378,7 @@ function App() {
     if (secondaryTab) return '\u5225\u30bf\u30d6\u3067\u63a5\u7d9a\u4e2d'
     if (paused) return TEXT.paused
     if (!connected) return TEXT.statusConnecting
-    return `${activeListeners}\u4eba\u304c\u53d7\u4fe1\u4e2d`
+   return '\u53d7\u4fe1\u53ef\u80fd ' + activeListeners + '\u4eba'
   }, [activeListeners, connected, maintenance, paused, secondaryTab])
 
   function disconnect() {
@@ -541,10 +565,10 @@ function App() {
     }
   }, [targetLanguage, translationEnabled, words])
 
-  useEffect(() => {
-    let cancelled = false
+ useEffect(() => {
+   let cancelled = false
 
-    async function updateDisplayError() {
+   async function updateDisplayError() {
       if (!error) {
         if (!cancelled) setDisplayError('')
         return
@@ -564,9 +588,31 @@ function App() {
     return () => {
       cancelled = true
     }
-  }, [error, targetLanguage, translationEnabled])
+ }, [error, targetLanguage, translationEnabled])
 
   useEffect(() => {
+    let cancelled = false
+    const source = targetLanguage === 'ja' ? PRIVACY_POLICY_JA : PRIVACY_POLICY_EN
+
+    async function updatePolicy() {
+      if (dialog !== 'privacy') return
+      if (targetLanguage === 'ja' || targetLanguage === 'en') {
+        setPolicyParagraphs(source)
+        return
+      }
+      const translated = await Promise.all(
+        PRIVACY_POLICY_EN.map(async (paragraph) => (await translateForDisplay(paragraph, targetLanguage)).text),
+      )
+      if (!cancelled) setPolicyParagraphs(translated)
+    }
+
+    void updatePolicy()
+    return () => {
+      cancelled = true
+    }
+  }, [dialog, targetLanguage])
+
+ useEffect(() => {
     if (!voicePlayback || !speechSynthesisAvailable) return
 
     for (const word of displayWords) {
@@ -680,13 +726,42 @@ function App() {
     resetIdleTimer()
   }
 
-  function sendFeedback(wordId: string, action: 'like' | 'ban') {
-    if (inactive || socketRef.current?.readyState !== WebSocket.OPEN || feedbackByWord[wordId]) return
-    if (action === 'ban' && !window.confirm('\u3053\u306e\u9001\u4fe1\u8005\u3092\u7981\u6b62\u8a2d\u5b9a\u306b\u3057\u307e\u3059\u304b\uff1f\n\u7981\u6b62\u8a2d\u5b9a\u306f1\u65e51\u56de\u307e\u3067\u3067\u3059\u3002')) return
-    socketRef.current.send(JSON.stringify({ type: 'feedback', wordId, action }))
+ function sendFeedback(wordId: string, action: 'like' | 'ban') {
+   if (inactive || socketRef.current?.readyState !== WebSocket.OPEN || feedbackByWord[wordId]) return
+   if (action === 'ban' && !window.confirm('\u3053\u306e\u9001\u4fe1\u8005\u3092\u7981\u6b62\u8a2d\u5b9a\u306b\u3057\u307e\u3059\u304b\uff1f\n\u7981\u6b62\u8a2d\u5b9a\u306f1\u65e51\u56de\u307e\u3067\u3067\u3059\u3002')) return
+   socketRef.current.send(JSON.stringify({ type: 'feedback', wordId, action }))
+ }
+
+  async function submitComment(event: FormEvent) {
+    event.preventDefault()
+    const cleanText = commentText.trim()
+    const block = getSafetyBlock(cleanText)
+    if (block) {
+      setCommentStatus(block.message)
+      return
+    }
+    if (!cleanText || commentSending) return
+
+    setCommentSending(true)
+    setCommentStatus('')
+    try {
+      const response = await fetch('/api/comment', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text: cleanText }),
+      })
+      const payload = (await response.json().catch(() => null)) as { error?: string } | null
+      if (!response.ok) throw new Error(payload?.error || '\u30b3\u30e1\u30f3\u30c8\u3092\u9001\u4fe1\u3067\u304d\u307e\u305b\u3093\u3067\u3057\u305f\u3002')
+      setCommentText('')
+      setCommentStatus('\u30b3\u30e1\u30f3\u30c8\u3092\u9001\u4fe1\u3057\u307e\u3057\u305f\u3002')
+    } catch (reason) {
+      setCommentStatus(reason instanceof Error ? reason.message : '\u30b3\u30e1\u30f3\u30c8\u3092\u9001\u4fe1\u3067\u304d\u307e\u305b\u3093\u3067\u3057\u305f\u3002')
+    } finally {
+      setCommentSending(false)
+    }
   }
 
-  function submit(event: FormEvent) {
+ function submit(event: FormEvent) {
     event.preventDefault()
     sendCurrentWord()
   }
@@ -743,17 +818,63 @@ function App() {
         </section>
       )}
 
-      {maintenance && (
-        <section className="idle-modal" aria-labelledby="maintenance-title" role="dialog" aria-modal="true">
-          <div>
-            <p className="eyebrow">\u30e1\u30f3\u30c6\u30ca\u30f3\u30b9\u4e2d</p>
-            <h2 id="maintenance-title">\u305f\u3060\u3044\u307e\u5229\u7528\u3067\u304d\u307e\u305b\u3093</h2>
-            <p>\u3057\u3070\u3089\u304f\u3057\u3066\u304b\u3089\u3001\u3082\u3046\u4e00\u5ea6\u304a\u8a66\u3057\u304f\u3060\u3055\u3044\u3002</p>
+     {maintenance && (
+       <section className="idle-modal" aria-labelledby="maintenance-title" role="dialog" aria-modal="true">
+         <div>
+            <p className="eyebrow">{'\u30e1\u30f3\u30c6\u30ca\u30f3\u30b9\u4e2d'}</p>
+            <h2 id="maintenance-title">{'\u305f\u3060\u3044\u307e\u5229\u7528\u3067\u304d\u307e\u305b\u3093'}</h2>
+            <p>{'\u3057\u3070\u3089\u304f\u3057\u3066\u304b\u3089\u3001\u3082\u3046\u4e00\u5ea6\u304a\u8a66\u3057\u304f\u3060\u3055\u3044\u3002'}</p>
+         </div>
+       </section>
+     )}
+
+      {dialog === 'privacy' && (
+        <section className="dialog-backdrop" role="dialog" aria-modal="true" aria-labelledby="privacy-title">
+          <div className="dialog-panel privacy-panel">
+            <header className="dialog-header">
+              <h2 id="privacy-title">{targetLanguage === 'ja' ? '\u30d7\u30e9\u30a4\u30d0\u30b7\u30fc\u30dd\u30ea\u30b7\u30fc' : 'Privacy policy'}</h2>
+              <button className="dialog-close" type="button" onClick={() => setDialog(null)} aria-label="Close">
+                ×
+              </button>
+            </header>
+            <div className="privacy-copy">
+              {(policyParagraphs.length ? policyParagraphs : targetLanguage === 'ja' ? PRIVACY_POLICY_JA : PRIVACY_POLICY_EN).map((paragraph) => (
+                <p key={paragraph}>{paragraph}</p>
+              ))}
+            </div>
           </div>
         </section>
       )}
 
-      <header className="topbar">
+      {dialog === 'comment' && (
+        <section className="dialog-backdrop" role="dialog" aria-modal="true" aria-labelledby="comment-title">
+          <form className="dialog-panel comment-panel" onSubmit={submitComment}>
+            <header className="dialog-header">
+              <h2 id="comment-title">{'\u5236\u4f5c\u8005\u3078\u30b3\u30e1\u30f3\u30c8'}</h2>
+              <button className="dialog-close" type="button" onClick={() => setDialog(null)} aria-label="Close">
+                ×
+              </button>
+            </header>
+            <textarea
+              className="comment-input"
+              value={commentText}
+              maxLength={MAX_COMMENT_LENGTH}
+              placeholder={'\u30b3\u30e1\u30f3\u30c8\u3092\u66f8\u304f'}
+              onChange={(event) => {
+                setCommentText(event.target.value)
+                setCommentStatus('')
+              }}
+            />
+            <p className="comment-disclosure">{'\u30b3\u30e1\u30f3\u30c8\u3001\u56fd\u30fb\u5730\u57df\u3001IP\u30a2\u30c9\u30ec\u30b9\u3001\u9001\u4fe1\u6642\u523b\u3092\u904b\u55b6\u5bfe\u5fdc\u306e\u305f\u3081\u306b\u4fdd\u5b58\u3057\u307e\u3059\u3002'}</p>
+            {commentStatus && <p className="comment-status">{commentStatus}</p>}
+            <button className="dialog-submit" type="submit" disabled={!commentText.trim() || commentSending}>
+              {commentSending ? '\u9001\u4fe1\u4e2d' : '\u9001\u4fe1'}
+            </button>
+          </form>
+        </section>
+      )}
+
+     <header className="topbar">
         <div>
           <p className="brand">WordBridge</p>
           <p className="tagline">{TEXT.tagline}</p>
@@ -763,10 +884,16 @@ function App() {
             <span className={connected && !inactive ? 'dot online' : 'dot'} />
             {statusText}
           </div>
-          <div className="sender-likes" title="\u3042\u306a\u305f\u306e\u8a00\u8449\u3078\u306e\u3044\u3044\u306d">
-            {TEXT.senderLikes} {senderLikes}
+          <div className="sender-likes" title="\u3042\u306a\u305f\u306e\u8a00\u8449\u3078\u306e\u30cf\u30fc\u30c8">
+            <span className="sender-heart" aria-hidden="true">♥</span> {senderLikes}
           </div>
           <div className="top-actions" aria-label="WordBridge controls">
+            <button className="top-icon symbol-icon" type="button" onClick={() => setDialog('privacy')} title="\u30d7\u30e9\u30a4\u30d0\u30b7\u30fc\u30dd\u30ea\u30b7\u30fc" aria-label="\u30d7\u30e9\u30a4\u30d0\u30b7\u30fc\u30dd\u30ea\u30b7\u30fc">
+              ⓘ
+            </button>
+            <button className="top-icon symbol-icon" type="button" onClick={() => setDialog('comment')} title="\u5236\u4f5c\u8005\u3078\u30b3\u30e1\u30f3\u30c8" aria-label="\u5236\u4f5c\u8005\u3078\u30b3\u30e1\u30f3\u30c8">
+              ✉
+            </button>
             <button
               className={translationEnabled ? 'top-icon active' : 'top-icon'}
               type="button"
@@ -809,9 +936,11 @@ function App() {
                     className={feedbackByWord[word.id] === 'like' ? 'feedback-button selected' : 'feedback-button'}
                     type="button"
                     disabled={inactive || !connected || Boolean(feedbackByWord[word.id])}
-                    onClick={() => sendFeedback(word.id, 'like')}
+                  onClick={() => sendFeedback(word.id, 'like')}
+                    title={feedbackByWord[word.id] === 'like' ? TEXT.likeSent : TEXT.like}
+                    aria-label={feedbackByWord[word.id] === 'like' ? TEXT.likeSent : TEXT.like}
                   >
-                    {feedbackByWord[word.id] === 'like' ? TEXT.likeSent : TEXT.like}
+                    <span className="feedback-heart" aria-hidden="true">♥</span>
                   </button>
                   <button
                     className={feedbackByWord[word.id] === 'ban' ? 'feedback-button selected danger' : 'feedback-button danger'}

@@ -7,6 +7,18 @@ type DailyMetric = {
   messages: number
 }
 
+type CreatorComment = {
+  id: string
+  body: string
+  country: string
+  ipAddress: string
+  createdAt: number
+}
+
+type DisplayComment = CreatorComment & {
+  japaneseBody: string
+}
+
 type AdminStats = {
   activeByCountry: Array<{ country: string; connections: number }>
   activeListeners: number
@@ -57,6 +69,34 @@ function formatCountry(country: string) {
   }
 }
 
+async function translateToJapanese(value: string) {
+  const Detector = window.LanguageDetector
+  const Translator = window.Translator
+  if (!Detector || !Translator || !value.trim()) return value
+
+  try {
+    const detector = await Detector.create()
+    const detected = (await detector.detect(value))[0]
+    const sourceLanguage = detected?.detectedLanguage || detected?.language || 'en'
+    if (sourceLanguage === 'ja') return value
+    const availability = Translator.availability
+      ? await Translator.availability({ sourceLanguage, targetLanguage: 'ja' })
+      : 'available'
+    if (availability === 'no' || availability === 'unavailable') return value
+    const translator = await Translator.create({ sourceLanguage, targetLanguage: 'ja' })
+    return await translator.translate(value)
+  } catch {
+    return value
+  }
+}
+
+function formatCommentTime(timestamp: number) {
+  return new Intl.DateTimeFormat('ja-JP', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(timestamp)
+}
+
 function DailyChart({
   data,
   metric,
@@ -101,6 +141,10 @@ function DailyChart({
 
 function App() {
   const [stats, setStats] = useState<AdminStats | null>(null)
+  const [tab, setTab] = useState<'overview' | 'comments'>('overview')
+  const [comments, setComments] = useState<DisplayComment[]>([])
+  const [commentsLoaded, setCommentsLoaded] = useState(false)
+  const [commentsLoading, setCommentsLoading] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [changingMaintenance, setChangingMaintenance] = useState(false)
@@ -119,6 +163,29 @@ function App() {
       setError(reason instanceof Error ? reason.message : '\u30b9\u30c6\u30fc\u30bf\u30b9\u3092\u53d6\u5f97\u3067\u304d\u307e\u305b\u3093\u3067\u3057\u305f\u3002')
     } finally {
       setLoading(false)
+    }
+  }
+
+  async function loadComments() {
+    setCommentsLoading(true)
+    setError('')
+    try {
+      const response = await fetch('/api/comments', { credentials: 'same-origin' })
+      if (response.status === 401) throw new Error('Cloudflare Access\u3078\u306e\u30b5\u30a4\u30f3\u30a4\u30f3\u304c\u5fc5\u8981\u3067\u3059\u3002')
+      if (!response.ok) throw new Error('\u30b3\u30e1\u30f3\u30c8\u3092\u53d6\u5f97\u3067\u304d\u307e\u305b\u3093\u3067\u3057\u305f\u3002')
+      const rows = (await response.json()) as CreatorComment[]
+      const localized = await Promise.all(
+        rows.map(async (comment) => ({
+          ...comment,
+          japaneseBody: await translateToJapanese(comment.body),
+        })),
+      )
+      setComments(localized)
+      setCommentsLoaded(true)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : '\u30b3\u30e1\u30f3\u30c8\u3092\u53d6\u5f97\u3067\u304d\u307e\u305b\u3093\u3067\u3057\u305f\u3002')
+    } finally {
+      setCommentsLoading(false)
     }
   }
 
@@ -151,6 +218,10 @@ function App() {
     void loadStats()
   }, [])
 
+  useEffect(() => {
+    if (tab === 'comments' && !commentsLoaded) void loadComments()
+  }, [commentsLoaded, tab])
+
   return (
     <main className="admin-shell">
       <header className="admin-topbar">
@@ -158,14 +229,56 @@ function App() {
           <p className="admin-brand">WordBridge</p>
           <p className="admin-title">{'\u904b\u55b6\u72b6\u614b'}</p>
         </div>
-        <button className="admin-refresh" type="button" onClick={loadStats} disabled={loading || changingMaintenance}>
-          {loading ? '\u66f4\u65b0\u4e2d' : '\u66f4\u65b0'}
+        <button
+          className="admin-refresh"
+          type="button"
+          onClick={() => void (tab === 'overview' ? loadStats() : loadComments())}
+          disabled={loading || commentsLoading || changingMaintenance}
+        >
+          {loading || commentsLoading ? '\u66f4\u65b0\u4e2d' : '\u66f4\u65b0'}
         </button>
       </header>
 
       <section className="admin-content" aria-live="polite">
+        <nav className="admin-tabs" aria-label="\u7ba1\u7406\u753b\u9762\u306e\u8868\u793a">
+          <button
+            className={tab === 'overview' ? 'admin-tab selected' : 'admin-tab'}
+            type="button"
+            onClick={() => setTab('overview')}
+          >
+            {'\u57fa\u672c\u60c5\u5831'}
+          </button>
+          <button
+            className={tab === 'comments' ? 'admin-tab selected' : 'admin-tab'}
+            type="button"
+            onClick={() => setTab('comments')}
+          >
+            {'\u30b3\u30e1\u30f3\u30c8'}
+          </button>
+        </nav>
         {error ? (
           <p className="admin-error">{error}</p>
+        ) : tab === 'comments' ? (
+          <section className="admin-comments" aria-label="\u5236\u4f5c\u8005\u3078\u306e\u30b3\u30e1\u30f3\u30c8">
+            {commentsLoading ? (
+              <p className="admin-comments-empty">{'\u8aad\u307f\u8fbc\u307f\u4e2d\u3067\u3059\u3002'}</p>
+            ) : comments.length ? (
+              <ul className="admin-comment-list">
+                {comments.map((comment) => (
+                  <li key={comment.id}>
+                    <div className="admin-comment-meta">
+                      <span>{formatCommentTime(comment.createdAt)}</span>
+                      <span>{'\u56fd: ' + formatCountry(comment.country)}</span>
+                      <span>{'IP: ' + comment.ipAddress}</span>
+                    </div>
+                    <p>{comment.japaneseBody}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="admin-comments-empty">{'\u30b3\u30e1\u30f3\u30c8\u306f\u307e\u3060\u3042\u308a\u307e\u305b\u3093\u3002'}</p>
+            )}
+          </section>
         ) : (
           <>
             <div className="admin-grid">

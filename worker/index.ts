@@ -39,6 +39,14 @@ type DeliveryRow = {
   feedback_action: string | null
 }
 
+type CommentRow = {
+  id: string
+  body: string
+  country: string
+  ip_address: string
+  created_at: number
+}
+
 type AdminStats = {
   activeByCountry: Array<{ country: string; connections: number }>
   activeListeners: number
@@ -89,11 +97,15 @@ const RECEIVE_COOLDOWN_MS = 30_000
 const FEEDBACK_WINDOW_MS = 24 * 60 * 60 * 1000
 const POST_ACTIVITY_WINDOW_MS = 5 * 60 * 1000
 const MAX_TEXT_LENGTH = 220
+const MAX_COMMENT_LENGTH = 800
 const RATE_WINDOW_MS = 60_000
 const RATE_LIMIT = 5
 const BAN_REPORT_THRESHOLD = 5
 const BAN_RESET_MS = 30 * 24 * 60 * 60 * 1000
 const BAN_DURATIONS_MS = [3, 7, 14, 30].map((days) => days * 24 * 60 * 60 * 1000)
+const COMMENT_WINDOW_MS = 24 * 60 * 60 * 1000
+const MAX_COMMENTS_PER_IP_PER_DAY = 3
+const COMMENT_IP_RETENTION_MS = 90 * 24 * 60 * 60 * 1000
 
 const SAFETY_RULES = [
   {
@@ -143,6 +155,19 @@ function sanitizeText(value: unknown) {
     .join('')
     .trim()
     .slice(0, MAX_TEXT_LENGTH)
+}
+
+function sanitizeComment(value: unknown) {
+  return String(value ?? '')
+    .replace(/\r\n?/g, '\n')
+    .split('')
+    .filter((char) => {
+      const code = char.charCodeAt(0)
+      return code >= 32 || char === '\n'
+    })
+    .join('')
+    .trim()
+    .slice(0, MAX_COMMENT_LENGTH)
 }
 
 function getSafetyBlock(value: unknown) {
@@ -248,7 +273,10 @@ export default {
   async fetch(request: Request, env: Env) {
     const url = new URL(request.url)
 
-    if (url.hostname === ADMIN_HOST && (url.pathname === '/api/stats' || url.pathname === '/api/maintenance')) {
+    if (
+      url.hostname === ADMIN_HOST &&
+      (url.pathname === '/api/stats' || url.pathname === '/api/maintenance' || url.pathname === '/api/comments')
+    ) {
       if (!env.ADMIN_ACCESS_AUD || !env.ADMIN_ACCESS_TEAM_DOMAIN) {
         return Response.json({ error: 'Admin access is not configured' }, { status: 503 })
       }
@@ -256,9 +284,35 @@ export default {
         return Response.json({ error: 'Admin access is required' }, { status: 401 })
       }
       const internalUrl = new URL(request.url)
-      internalUrl.pathname = url.pathname === '/api/stats' ? '/admin/stats' : '/admin/maintenance'
+      internalUrl.pathname =
+        url.pathname === '/api/stats'
+          ? '/admin/stats'
+          : url.pathname === '/api/maintenance'
+            ? '/admin/maintenance'
+            : '/admin/comments'
       const id = env.ROOM.idFromName('global')
       return env.ROOM.get(id).fetch(new Request(internalUrl, request))
+    }
+
+    if (url.hostname !== ADMIN_HOST && url.pathname === '/api/comment') {
+      if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 })
+      if (await getMaintenanceMode(env)) {
+        return Response.json({ error: 'Maintenance in progress' }, { status: 503 })
+      }
+      const internalUrl = new URL(request.url)
+      internalUrl.pathname = '/comment'
+      const headers = new Headers(request.headers)
+      headers.set('x-wordbridge-client-ip', ipFromRequest(request))
+      headers.set('x-wordbridge-country', countryFromRequest(request))
+      const body = await request.text()
+      const id = env.ROOM.idFromName('global')
+      return env.ROOM.get(id).fetch(
+        new Request(internalUrl, {
+          method: request.method,
+          headers,
+          body,
+        }),
+      )
     }
 
     if (url.hostname !== ADMIN_HOST && (await getMaintenanceMode(env))) {
@@ -316,6 +370,16 @@ export class WordBridgeRoom extends DurableObject {
       this.setMaintenanceMode(body.active)
       if (body.active) this.disconnectForMaintenance()
       return Response.json({ active: body.active })
+    }
+
+    if (url.pathname === '/admin/comments') {
+      if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 })
+      return Response.json(this.getComments())
+    }
+
+    if (url.pathname === '/comment') {
+      if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 })
+      return this.createComment(request)
     }
 
     if (url.pathname === '/health') {
@@ -474,6 +538,15 @@ export class WordBridgeRoom extends DurableObject {
         connections INTEGER NOT NULL DEFAULT 0,
         messages INTEGER NOT NULL DEFAULT 0
       );
+      CREATE TABLE IF NOT EXISTS comments (
+        id TEXT PRIMARY KEY,
+        body TEXT NOT NULL,
+        country TEXT NOT NULL,
+        ip_address TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS comments_created_at ON comments(created_at);
+      CREATE INDEX IF NOT EXISTS comments_ip_created_at ON comments(ip_address, created_at);
     `)
   }
 
@@ -538,6 +611,10 @@ export class WordBridgeRoom extends DurableObject {
     this.ctx.storage.sql.exec('DELETE FROM deliveries WHERE expires_at < ?', now)
     this.ctx.storage.sql.exec('DELETE FROM post_activity WHERE created_at < ?', now - POST_ACTIVITY_WINDOW_MS)
     this.ctx.storage.sql.exec('DELETE FROM ban_reports WHERE created_at < ?', now - 24 * 60 * 60 * 1000)
+    this.ctx.storage.sql.exec(
+      "UPDATE comments SET ip_address = 'expired' WHERE created_at < ? AND ip_address != 'expired'",
+      now - COMMENT_IP_RETENTION_MS,
+    )
   }
 
   private isMaintenanceMode() {
@@ -653,6 +730,56 @@ export class WordBridgeRoom extends DurableObject {
     return [...connectionsByCountry.entries()]
       .map(([country, connections]) => ({ country, connections }))
       .sort((left, right) => right.connections - left.connections || left.country.localeCompare(right.country))
+  }
+
+  private getComments() {
+    this.cleanupTransientData(Date.now())
+    return sqlRows<CommentRow>(
+      this.ctx.storage.sql.exec(
+        'SELECT id, body, country, ip_address, created_at FROM comments ORDER BY created_at DESC LIMIT 200',
+      ),
+    ).map((comment) => ({
+      id: comment.id,
+      body: comment.body,
+      country: comment.country,
+      ipAddress: comment.ip_address,
+      createdAt: Number(comment.created_at),
+    }))
+  }
+
+  private async createComment(request: Request) {
+    const body = (await request.json().catch(() => null)) as { text?: unknown } | null
+    const text = sanitizeComment(body?.text)
+    if (!text) return Response.json({ error: 'Comment is empty' }, { status: 400 })
+
+    const safetyBlock = getSafetyBlock(text)
+    if (safetyBlock) return Response.json({ error: safetyBlock.message }, { status: 400 })
+
+    const now = Date.now()
+    this.cleanupTransientData(now)
+    const ip = request.headers.get('x-wordbridge-client-ip') || ipFromRequest(request)
+    const recentCount = Number(
+      sqlRows<{ count: number }>(
+        this.ctx.storage.sql.exec(
+          'SELECT COUNT(*) AS count FROM comments WHERE ip_address = ? AND created_at >= ?',
+          ip,
+          now - COMMENT_WINDOW_MS,
+        ),
+      )[0]?.count ?? 0,
+    )
+    if (recentCount >= MAX_COMMENTS_PER_IP_PER_DAY) {
+      return Response.json({ error: 'Comment limit reached' }, { status: 429 })
+    }
+
+    this.ctx.storage.sql.exec(
+      'INSERT INTO comments (id, body, country, ip_address, created_at) VALUES (?, ?, ?, ?, ?)',
+      createId(),
+      text,
+      request.headers.get('x-wordbridge-country') || countryFromRequest(request),
+      ip,
+      now,
+    )
+    return Response.json({ ok: true })
   }
 
   private send(ws: WebSocket, payload: unknown) {

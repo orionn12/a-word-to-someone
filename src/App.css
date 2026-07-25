@@ -526,3 +526,136 @@ textarea:focus-visible {
     min-height: 42px;
   }
 }
+
+.sender-heart,
+.feedback-heart {
+  display: inline-block;
+  color: #e64d54;
+  font-size: 0;
+  line-height: 1;
+}
+
+.sender-heart::after,
+.feedback-heart::after {
+  content: '\2665';
+  font-size: 18px;
+}
+
+.symbol-icon {
+  font-size: 0;
+}
+
+.symbol-icon::after {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.symbol-icon:nth-child(1)::after {
+  content: '\24d8';
+}
+
+.symbol-icon:nth-child(2)::after {
+  content: '\2709';
+  font-size: 16px;
+}
+
+.feedback-button:disabled .feedback-heart {
+  color: #b73e46;
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(5, 5, 5, 0.78);
+  backdrop-filter: blur(10px);
+}
+
+.dialog-panel {
+  width: min(600px, calc(100vw - 40px));
+  max-height: min(780px, calc(100svh - 40px));
+  overflow: auto;
+  border: 1px solid #363636;
+  border-radius: 8px;
+  padding: 24px;
+  color: #f7f7f2;
+  background: #171717;
+  box-shadow: 0 22px 80px rgba(0, 0, 0, 0.55);
+}
+
+.dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.dialog-header h2 {
+  margin: 0;
+  font-size: 21px;
+}
+
+.dialog-close {
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  border: 1px solid #4a4a4a;
+  border-radius: 50%;
+  color: transparent;
+  background: #202020;
+  cursor: pointer;
+}
+
+.dialog-close::after {
+  content: '\00d7';
+  color: #f7f7f2;
+  font-size: 23px;
+  line-height: 1;
+}
+
+.privacy-copy p,
+.comment-disclosure,
+.comment-status {
+  margin: 16px 0 0;
+  color: #c6c6bf;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.comment-panel {
+  display: grid;
+  gap: 12px;
+}
+
+.comment-input {
+  min-height: 150px;
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid #3a3a3a;
+  border-radius: 6px;
+  background: #202020;
+}
+
+.comment-disclosure,
+.comment-status {
+  margin: 0;
+}
+
+.comment-status {
+  color: #ffb0a0;
+}
+
+.dialog-submit {
+  justify-self: end;
+  min-height: 42px;
+  border: 0;
+  border-radius: 6px;
+  padding: 0 18px;
+  color: #171717;
+  background: #f7f7f2;
+  cursor: pointer;
+  font-weight: 800;
+}

@@ -18,6 +18,76 @@
 .admin-title,
 .admin-stat p,
 .admin-updated,
+.admin-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid #d8dbd2;
+}
+
+.admin-tab {
+  min-height: 42px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 0 14px;
+  color: #697069;
+  background: transparent;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.admin-tab.selected {
+  border-bottom-color: #1d211e;
+  color: #1d211e;
+}
+
+.admin-comments {
+  border: 1px solid #d8dbd2;
+  border-radius: 7px;
+  background: #fbfcf8;
+}
+
+.admin-comment-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-comment-list li {
+  padding: 20px;
+  border-bottom: 1px solid #d8dbd2;
+}
+
+.admin-comment-list li:last-child {
+  border-bottom: 0;
+}
+
+.admin-comment-list p,
+.admin-comments-empty {
+  margin: 12px 0 0;
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+
+.admin-comments-empty {
+  min-height: 160px;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: #697069;
+  font-size: 14px;
+}
+
+.admin-comment-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  color: #697069;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
 .admin-error {
   margin: 0;
 }
