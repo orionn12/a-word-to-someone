@@ -309,6 +309,10 @@ function wsUrl() {
   return `${protocol}//${host}/ws`
 }
 
+function apiUrl(path: string) {
+  return location.port === '5173' ? `http://localhost:4173${path}` : path
+}
+
 function getSafetyBlock(value: string) {
   return SAFETY_RULES.find((rule) => rule.pattern.test(value))
 }
@@ -745,7 +749,7 @@ function App() {
     setCommentSending(true)
     setCommentStatus('')
     try {
-      const response = await fetch('/api/comment', {
+      const response = await fetch(apiUrl('/api/comment'), {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ text: cleanText }),

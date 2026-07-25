@@ -12,6 +12,7 @@
     "cf:dev": "npm run build && wrangler dev",
     "cf:deploy": "npm run build && wrangler deploy",
     "lint": "oxlint",
+    "security:check": "npm audit --audit-level=high && npm run lint && npm run build",
     "preview": "vite preview"
   },
   "dependencies": {

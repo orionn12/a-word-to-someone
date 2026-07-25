@@ -13,7 +13,6 @@ type ClientState = {
   country: string
   active: boolean
   lastReceivedAt: number
-  recentPosts: number[]
   visitorKey: string
 }
 
@@ -98,6 +97,8 @@ const FEEDBACK_WINDOW_MS = 24 * 60 * 60 * 1000
 const POST_ACTIVITY_WINDOW_MS = 5 * 60 * 1000
 const MAX_TEXT_LENGTH = 220
 const MAX_COMMENT_LENGTH = 800
+const MAX_HTTP_BODY_BYTES = 4_096
+const MAX_WEBSOCKET_PAYLOAD_BYTES = 2_048
 const RATE_WINDOW_MS = 60_000
 const RATE_LIMIT = 5
 const BAN_REPORT_THRESHOLD = 5
@@ -195,6 +196,65 @@ function ipFromRequest(request: Request) {
   )
 }
 
+function isSameOriginRequest(request: Request, url: URL) {
+  const origin = request.headers.get('origin')
+  return origin === url.origin
+}
+
+function isWebSocketUpgrade(request: Request) {
+  return request.headers.get('Upgrade')?.toLowerCase() === 'websocket'
+}
+
+function hasAllowedContentType(request: Request) {
+  return request.headers.get('content-type')?.toLowerCase().startsWith('application/json') === true
+}
+
+function hasAllowedBodySize(request: Request) {
+  const contentLength = request.headers.get('content-length')
+  if (!contentLength) return true
+  const parsed = Number(contentLength)
+  return Number.isSafeInteger(parsed) && parsed >= 0 && parsed <= MAX_HTTP_BODY_BYTES
+}
+
+function isSensitivePath(pathname: string) {
+  const normalized = pathname.toLowerCase()
+  const segments = normalized.split('/').filter(Boolean)
+  if (segments.some((segment) => segment.startsWith('.'))) return true
+  if (segments.includes('node_modules') || segments.includes('worker') || segments.includes('server') || segments.includes('src')) {
+    return true
+  }
+  return /(?:^|\/)(?:package(?:-lock)?\.json|wrangler\.jsonc|tsconfig(?:\.[^/]+)?\.json|vite\.config\.[^/]+|\.env(?:\.[^/]+)?|security\.md)$/i.test(pathname)
+}
+
+function securityHeaders(headers?: HeadersInit, admin = false) {
+  const result = new Headers(headers)
+  result.set('content-security-policy', "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:")
+  result.set('permissions-policy', 'camera=(), geolocation=(), payment=(), usb=(), microphone=(self)')
+  result.set('referrer-policy', 'no-referrer')
+  result.set('strict-transport-security', 'max-age=31536000; includeSubDomains')
+  result.set('x-content-type-options', 'nosniff')
+  result.set('x-frame-options', 'DENY')
+  if (admin) result.set('cache-control', 'no-store')
+  return result
+}
+
+function securedResponse(response: Response, admin = false) {
+  if (response.webSocket) return response
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: securityHeaders(response.headers, admin),
+  })
+}
+
+function securedJson(value: unknown, init?: ResponseInit, admin = false) {
+  return Response.json(value, { ...init, headers: securityHeaders(init?.headers, admin) })
+}
+
+function securedText(value: string, init?: ResponseInit, admin = false) {
+  return new Response(value, { ...init, headers: securityHeaders(init?.headers, admin) })
+}
+
 function dayNumber(timestamp: number) {
   return Math.floor(timestamp / (24 * 60 * 60 * 1000))
 }
@@ -273,31 +333,48 @@ export default {
   async fetch(request: Request, env: Env) {
     const url = new URL(request.url)
 
-    if (
-      url.hostname === ADMIN_HOST &&
-      (url.pathname === '/api/stats' || url.pathname === '/api/maintenance' || url.pathname === '/api/comments')
-    ) {
-      if (!env.ADMIN_ACCESS_AUD || !env.ADMIN_ACCESS_TEAM_DOMAIN) {
-        return Response.json({ error: 'Admin access is not configured' }, { status: 503 })
-      }
-      if (!(await hasAdminAccess(request, env))) {
-        return Response.json({ error: 'Admin access is required' }, { status: 401 })
-      }
-      const internalUrl = new URL(request.url)
-      internalUrl.pathname =
-        url.pathname === '/api/stats'
-          ? '/admin/stats'
-          : url.pathname === '/api/maintenance'
-            ? '/admin/maintenance'
-            : '/admin/comments'
-      const id = env.ROOM.idFromName('global')
-      return env.ROOM.get(id).fetch(new Request(internalUrl, request))
+    if (isSensitivePath(url.pathname)) {
+      return securedText('Not found', { status: 404 })
     }
 
-    if (url.hostname !== ADMIN_HOST && url.pathname === '/api/comment') {
-      if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 })
+    if (url.hostname === ADMIN_HOST) {
+      if (!env.ADMIN_ACCESS_AUD || !env.ADMIN_ACCESS_TEAM_DOMAIN) {
+        return securedJson({ error: 'Admin access is not configured' }, { status: 503 }, true)
+      }
+      if (!(await hasAdminAccess(request, env))) {
+        return securedJson({ error: 'Admin access is required' }, { status: 401 }, true)
+      }
+
+      if (url.pathname === '/api/stats' || url.pathname === '/api/maintenance' || url.pathname === '/api/comments') {
+        if (url.pathname === '/api/stats' || url.pathname === '/api/comments') {
+          if (request.method !== 'GET') return securedText('Method not allowed', { status: 405 }, true)
+        } else if (request.method !== 'POST' || !hasAllowedContentType(request) || !hasAllowedBodySize(request) || !isSameOriginRequest(request, url)) {
+          return securedText('Invalid admin request', { status: 400 }, true)
+        }
+        const internalUrl = new URL(request.url)
+        internalUrl.pathname =
+          url.pathname === '/api/stats'
+            ? '/admin/stats'
+            : url.pathname === '/api/maintenance'
+              ? '/admin/maintenance'
+              : '/admin/comments'
+        const id = env.ROOM.idFromName('global')
+        return securedResponse(await env.ROOM.get(id).fetch(new Request(internalUrl, request)), true)
+      }
+
+      if (request.method !== 'GET' && request.method !== 'HEAD') {
+        return securedText('Method not allowed', { status: 405 }, true)
+      }
+      return securedResponse(await env.ASSETS.fetch(request), true)
+    }
+
+    if (url.pathname === '/api/comment') {
+      if (request.method !== 'POST') return securedText('Method not allowed', { status: 405 })
+      if (!hasAllowedContentType(request) || !hasAllowedBodySize(request) || !isSameOriginRequest(request, url)) {
+        return securedText('Invalid comment request', { status: 400 })
+      }
       if (await getMaintenanceMode(env)) {
-        return Response.json({ error: 'Maintenance in progress' }, { status: 503 })
+        return securedJson({ error: 'Maintenance in progress' }, { status: 503 })
       }
       const internalUrl = new URL(request.url)
       internalUrl.pathname = '/comment'
@@ -305,41 +382,55 @@ export default {
       headers.set('x-wordbridge-client-ip', ipFromRequest(request))
       headers.set('x-wordbridge-country', countryFromRequest(request))
       const body = await request.text()
+      if (new TextEncoder().encode(body).byteLength > MAX_HTTP_BODY_BYTES) {
+        return securedText('Request body too large', { status: 413 })
+      }
       const id = env.ROOM.idFromName('global')
-      return env.ROOM.get(id).fetch(
+      return securedResponse(await env.ROOM.get(id).fetch(
         new Request(internalUrl, {
           method: request.method,
           headers,
           body,
         }),
-      )
+      ))
     }
 
-    if (url.hostname !== ADMIN_HOST && (await getMaintenanceMode(env))) {
+    if (await getMaintenanceMode(env)) {
       if (url.pathname === '/health') {
-        return Response.json({ ok: true, maintenance: true })
+        return securedJson({ ok: true, maintenance: true })
       }
       if (url.pathname === '/ws') {
-        return new Response('Maintenance in progress', { status: 503 })
+        return securedText('Maintenance in progress', { status: 503 })
       }
-      return new Response(MAINTENANCE_PAGE, {
+      return securedText(MAINTENANCE_PAGE, {
         status: 503,
         headers: { 'content-type': 'text/html; charset=UTF-8', 'cache-control': 'no-store' },
       })
     }
 
-    if (url.pathname === '/ws' || url.pathname === '/health') {
+    if (url.pathname === '/ws') {
       if (!env.IP_HASH_SECRET) {
-        return Response.json(
+        return securedJson(
           { ok: false, error: 'IP_HASH_SECRET is not configured' },
           { status: 503 },
         )
+      }
+      if (!isWebSocketUpgrade(request) || !isSameOriginRequest(request, url)) {
+        return securedText('WebSocket origin is not allowed', { status: 403 })
       }
       const id = env.ROOM.idFromName('global')
       return env.ROOM.get(id).fetch(request)
     }
 
-    return env.ASSETS.fetch(request)
+    if (url.pathname === '/health') {
+      if (request.method !== 'GET') return securedText('Method not allowed', { status: 405 })
+      if (!env.IP_HASH_SECRET) return securedJson({ ok: false, error: 'IP_HASH_SECRET is not configured' }, { status: 503 })
+      const id = env.ROOM.idFromName('global')
+      return securedResponse(await env.ROOM.get(id).fetch(request))
+    }
+
+    if (request.method !== 'GET' && request.method !== 'HEAD') return securedText('Method not allowed', { status: 405 })
+    return securedResponse(await env.ASSETS.fetch(request))
   },
 }
 
@@ -414,7 +505,6 @@ export class WordBridgeRoom extends DurableObject {
       country: countryFromRequest(request),
       active: true,
       lastReceivedAt: 0,
-      recentPosts: [],
       visitorKey: await this.visitorKey(ipFromRequest(request)),
     }
 
@@ -431,6 +521,12 @@ export class WordBridgeRoom extends DurableObject {
   }
 
   async webSocketMessage(ws: AttachedWebSocket, message: string | ArrayBuffer) {
+    const payloadBytes = typeof message === 'string' ? new TextEncoder().encode(message).byteLength : message.byteLength
+    if (payloadBytes > MAX_WEBSOCKET_PAYLOAD_BYTES) {
+      this.sendError(ws, 'payload_too_large', 'Message is too large')
+      ws.close(1009, 'Message is too large')
+      return
+    }
     let payload: unknown
     try {
       payload = JSON.parse(typeof message === 'string' ? message : new TextDecoder().decode(message))
@@ -529,6 +625,11 @@ export class WordBridgeRoom extends DurableObject {
         created_at INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS post_activity_created_at ON post_activity(created_at);
+      CREATE TABLE IF NOT EXISTS post_rate_events (
+        sender_key TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS post_rate_events_sender_created_at ON post_rate_events(sender_key, created_at);
       CREATE TABLE IF NOT EXISTS service_settings (
         setting_key TEXT PRIMARY KEY,
         setting_value INTEGER NOT NULL
@@ -610,6 +711,7 @@ export class WordBridgeRoom extends DurableObject {
   private cleanupTransientData(now: number) {
     this.ctx.storage.sql.exec('DELETE FROM deliveries WHERE expires_at < ?', now)
     this.ctx.storage.sql.exec('DELETE FROM post_activity WHERE created_at < ?', now - POST_ACTIVITY_WINDOW_MS)
+    this.ctx.storage.sql.exec('DELETE FROM post_rate_events WHERE created_at < ?', now - RATE_WINDOW_MS)
     this.ctx.storage.sql.exec('DELETE FROM ban_reports WHERE created_at < ?', now - 24 * 60 * 60 * 1000)
     this.ctx.storage.sql.exec(
       "UPDATE comments SET ip_address = 'expired' WHERE created_at < ? AND ip_address != 'expired'",
@@ -817,8 +919,7 @@ export class WordBridgeRoom extends DurableObject {
       return
     }
 
-    if (this.isRateLimited(client)) {
-      this.saveClient(ws, client)
+    if (this.isRateLimited(client.visitorKey, now)) {
       this.sendError(ws, 'rate_limited', '続けて送信するには、少し時間をおいてください。')
       return
     }
@@ -1055,11 +1156,19 @@ export class WordBridgeRoom extends DurableObject {
     }
   }
 
-  private isRateLimited(client: ClientState) {
-    const now = Date.now()
-    client.recentPosts = client.recentPosts.filter((time) => now - time < RATE_WINDOW_MS)
-    client.recentPosts.push(now)
-    return client.recentPosts.length > RATE_LIMIT
+  private isRateLimited(senderKey: string, now: number) {
+    const count = Number(
+      sqlRows<{ count: number }>(
+        this.ctx.storage.sql.exec(
+          'SELECT COUNT(*) AS count FROM post_rate_events WHERE sender_key = ? AND created_at >= ?',
+          senderKey,
+          now - RATE_WINDOW_MS,
+        ),
+      )[0]?.count ?? 0,
+    )
+    if (count >= RATE_LIMIT) return true
+    this.ctx.storage.sql.exec('INSERT INTO post_rate_events (sender_key, created_at) VALUES (?, ?)', senderKey, now)
+    return false
   }
 
   private sendError(ws: WebSocket, code: string, message: string) {

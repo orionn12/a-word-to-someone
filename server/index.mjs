@@ -11,6 +11,8 @@ const FEEDBACK_WINDOW_MS = 24 * 60 * 60 * 1000
 const POST_ACTIVITY_WINDOW_MS = 5 * 60 * 1000
 const MAX_TEXT_LENGTH = 220
 const MAX_COMMENT_LENGTH = 800
+const MAX_HTTP_BODY_BYTES = 4_096
+const MAX_WEBSOCKET_PAYLOAD_BYTES = 2_048
 const COMMENT_WINDOW_MS = 24 * 60 * 60 * 1000
 const MAX_COMMENTS_PER_IP_PER_DAY = 3
 const COMMENT_IP_RETENTION_MS = 90 * 24 * 60 * 60 * 1000
@@ -42,8 +44,39 @@ let postActivity = []
 let maintenanceMode = false
 const dailyMetrics = new Map()
 const comments = []
+const postRateEvents = new Map()
 
-app.use(express.json())
+function isAllowedDevelopmentOrigin(origin) {
+  return !origin || origin === `http://localhost:${PORT}` || origin === 'http://localhost:5173' || origin === 'http://127.0.0.1:5173'
+}
+
+function isSensitivePath(pathname) {
+  const normalized = pathname.toLowerCase()
+  const segments = normalized.split('/').filter(Boolean)
+  if (segments.some((segment) => segment.startsWith('.'))) return true
+  if (segments.includes('node_modules') || segments.includes('worker') || segments.includes('server') || segments.includes('src')) return true
+  return /(?:^|\/)(?:package(?:-lock)?\.json|wrangler\.jsonc|tsconfig(?:\.[^/]+)?\.json|vite\.config\.[^/]+|\.env(?:\.[^/]+)?|security\.md)$/i.test(pathname)
+}
+
+app.disable('x-powered-by')
+app.use((req, res, next) => {
+  res.set({
+    'content-security-policy': "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:",
+    'permissions-policy': 'camera=(), geolocation=(), payment=(), usb=(), microphone=(self)',
+    'referrer-policy': 'no-referrer',
+    'x-content-type-options': 'nosniff',
+    'x-frame-options': 'DENY',
+  })
+  if (isSensitivePath(req.path)) return res.status(404).send('Not found')
+  return next()
+})
+app.use(express.json({ limit: `${MAX_HTTP_BODY_BYTES}b`, strict: true }))
+app.use((error, _req, res, next) => {
+  if (error?.type === 'entity.parse.failed' || error?.type === 'entity.too.large') {
+    return res.status(400).json({ error: 'Invalid request body' })
+  }
+  return next(error)
+})
 app.use((req, res, next) => {
   if (!maintenanceMode || req.path === '/api/maintenance') return next()
   if (req.path === '/health') return res.json({ ok: true, maintenance: true })
@@ -96,6 +129,7 @@ app.get('/api/comments', (_req, res) => {
 })
 
 app.post('/api/comment', (req, res) => {
+  if (!isAllowedDevelopmentOrigin(req.headers.origin)) return res.status(403).json({ error: 'Comment origin is not allowed' })
   const text = String(req.body?.text ?? '')
     .replace(/\r\n?/g, '\n')
     .split('')
@@ -228,6 +262,11 @@ function cleanup(now) {
   for (const [key, delivery] of deliveries) {
     if (delivery.expiresAt < now) deliveries.delete(key)
   }
+  for (const [senderKey, events] of postRateEvents) {
+    const recent = events.filter((time) => now - time < RATE_WINDOW_MS)
+    if (recent.length) postRateEvents.set(senderKey, recent)
+    else postRateEvents.delete(senderKey)
+  }
 }
 
 function deliveryTarget(recentPosts, eligibleListeners, likes) {
@@ -263,14 +302,20 @@ function broadcastStats() {
   for (const ws of clients.keys()) send(ws, payload)
 }
 
-function isRateLimited(client) {
+function isRateLimited(senderKey) {
   const now = Date.now()
-  client.recentPosts = client.recentPosts.filter((time) => now - time < RATE_WINDOW_MS)
-  client.recentPosts.push(now)
-  return client.recentPosts.length > RATE_LIMIT
+  const recent = (postRateEvents.get(senderKey) || []).filter((time) => now - time < RATE_WINDOW_MS)
+  if (recent.length >= RATE_LIMIT) return true
+  recent.push(now)
+  postRateEvents.set(senderKey, recent)
+  return false
 }
 
 wss.on('connection', (ws, req) => {
+  if (!isAllowedDevelopmentOrigin(req.headers.origin)) {
+    ws.close(1008, 'WebSocket origin is not allowed')
+    return
+  }
   if (maintenanceMode) {
     send(ws, { type: 'maintenance' })
     ws.close(1012, 'Maintenance in progress')
@@ -282,7 +327,6 @@ wss.on('connection', (ws, req) => {
     visitorKey: req.headers['x-forwarded-for']?.toString().split(',')[0].trim() || req.socket.remoteAddress || randomUUID(),
     active: true,
     lastReceivedAt: 0,
-    recentPosts: [],
   }
   clients.set(ws, client)
   incrementDailyMetric('connections')
@@ -294,6 +338,11 @@ wss.on('connection', (ws, req) => {
     if (maintenanceMode) {
       send(ws, { type: 'maintenance' })
       ws.close(1012, 'Maintenance in progress')
+      return
+    }
+    if (raw.byteLength > MAX_WEBSOCKET_PAYLOAD_BYTES) {
+      sendError(ws, 'payload_too_large', 'Message is too large')
+      ws.close(1009, 'Message is too large')
       return
     }
     let payload
@@ -366,7 +415,7 @@ wss.on('connection', (ws, req) => {
       sendError(ws, 'sender_banned', `この回線からの送信は${new Date(state.bannedUntil).toLocaleDateString('ja-JP')}まで停止されています。`)
       return
     }
-    if (isRateLimited(client)) {
+    if (isRateLimited(client.visitorKey)) {
       sendError(ws, 'rate_limited', '続けて送信するには、少し時間をおいてください。')
       return
     }
