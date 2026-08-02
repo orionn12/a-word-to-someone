@@ -5,7 +5,7 @@ interface Env {
   ADMIN_ACCESS_TEAM_DOMAIN?: string
   ASSETS: Fetcher
   IP_HASH_SECRET?: string
-  ROOM: DurableObjectNamespace<WordBridgeRoom>
+  ROOM: DurableObjectNamespace<AWordToSomeoneRoom>
 }
 
 type ClientState = {
@@ -469,7 +469,7 @@ export default {
   },
 }
 
-export class WordBridgeRoom extends DurableObject {
+export class AWordToSomeoneRoom extends DurableObject {
   private clients = new Map<WebSocket, ClientState>()
 
   constructor(ctx: DurableObjectState, private env: Env) {

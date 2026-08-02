@@ -23,12 +23,12 @@
     "bindings": [
       {
         "name": "ROOM",
-        "class_name": "WordBridgeRoom"
+        "class_name": "AWordToSomeoneRoom"
       }
     ]
   },
   "exports": {
-    "WordBridgeRoom": {
+    "AWordToSomeoneRoom": {
       "type": "durable-object",
       "storage": "sqlite"
     }
