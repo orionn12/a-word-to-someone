@@ -86,7 +86,7 @@ app.use((req, res, next) => {
   return res
     .status(503)
     .type('html')
-    .send('<!doctype html><html lang="en"><meta charset="utf-8"><title>WordBridge</title><body><main><p>WordBridge</p><h1>Maintenance in progress</h1><p>Please try again later.</p></main></body></html>')
+    .send('<!doctype html><html lang="en"><meta charset="utf-8"><title>A Word to Someone</title><body><main><p>A Word to Someone</p><h1>Maintenance in progress</h1><p>Please try again later.</p></main></body></html>')
 })
 app.get('/robots.txt', (_req, res) => {
   res.set('cache-control', 'public, max-age=86400').type('text').send('User-agent: *\nDisallow: /admin\n')
@@ -475,5 +475,5 @@ wss.on('connection', (ws, req) => {
 })
 
 server.listen(PORT, () => {
-  console.log(`WordBridge server running at http://localhost:${PORT}`)
+  console.log(`A Word to Someone server running at http://localhost:${PORT}`)
 })

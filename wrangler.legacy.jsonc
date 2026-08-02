@@ -1,0 +1,23 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "wordbridge",
+  "main": "worker/legacy.ts",
+  "compatibility_date": "2026-07-13",
+  "routes": [
+    {
+      "pattern": "wordbridge.studio-orionn.com",
+      "custom_domain": true
+    },
+    {
+      "pattern": "admin.wordbridge.studio-orionn.com",
+      "custom_domain": true
+    }
+  ],
+  "exports": {
+    "WordBridgeRoom": {
+      "type": "durable-object",
+      "state": "transferred",
+      "transferred_to": "a-word-to-someone"
+    }
+  }
+}

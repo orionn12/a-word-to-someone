@@ -1,3 +1,3 @@
-10109	IGNORE	Static single-page application; reviewed in WordBridge security baseline.
+10109	IGNORE	Static single-page application; reviewed in A Word to Someone security baseline.
 10015	IGNORE	Public static pages are cache-reviewed and contain no user, admin, payment, or session data.
 10049	IGNORE	Only public static assets and pages are cacheable; APIs, admin content, and maintenance responses use no-store.

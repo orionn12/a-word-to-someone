@@ -74,11 +74,12 @@ type AccessJwtPayload = {
 
 type AccessKey = JsonWebKey & { kid?: string }
 
-const ADMIN_HOST = 'admin.wordbridge.studio-orionn.com'
+const PUBLIC_HOST = 'a-word-to-someone.studio-orionn.com'
+const ADMIN_HOST = 'admin.a-word-to-someone.studio-orionn.com'
 const ACCESS_KEY_CACHE_MS = 60 * 60 * 1000
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000
 let accessKeyCache: { keys: AccessKey[]; fetchedAt: number } | null = null
-const MAINTENANCE_PAGE = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WordBridge</title><style>body{margin:0;min-height:100svh;display:grid;place-items:center;background:#050505;color:#f4f4f1;font-family:system-ui,sans-serif;text-align:center}main{padding:24px}h1{margin:0;font-size:32px}p{margin:12px 0 0;color:#aaa9a4}</style></head><body><main><h1>ただいまメンテナンス中です</h1><p>しばらくしてから、もう一度お試しください。</p></main></body></html>`
+const MAINTENANCE_PAGE = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>A Word to Someone</title><style>body{margin:0;min-height:100svh;display:grid;place-items:center;background:#050505;color:#f4f4f1;font-family:system-ui,sans-serif;text-align:center}main{padding:24px}h1{margin:0;font-size:32px}p{margin:12px 0 0;color:#aaa9a4}</style></head><body><main><h1>ただいまメンテナンス中です</h1><p>しばらくしてから、もう一度お試しください。</p></main></body></html>`
 
 type IncomingPayload =
   | { type: 'presence'; active: boolean }
@@ -228,7 +229,7 @@ function isSensitivePath(pathname: string) {
 
 function securityHeaders(headers?: HeadersInit, admin = false) {
   const result = new Headers(headers)
-  result.set('content-security-policy', "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self'; connect-src 'self' wss://wordbridge.studio-orionn.com")
+  result.set('content-security-policy', "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self'; connect-src 'self' wss://a-word-to-someone.studio-orionn.com")
   result.set('cross-origin-embedder-policy', 'require-corp')
   result.set('cross-origin-opener-policy', 'same-origin')
   result.set('cross-origin-resource-policy', 'same-origin')
@@ -340,7 +341,7 @@ async function hasAdminAccess(request: Request, env: Env) {
 
 async function getMaintenanceMode(env: Env) {
   const id = env.ROOM.idFromName('global')
-  const response = await env.ROOM.get(id).fetch('https://wordbridge.internal/maintenance/status')
+  const response = await env.ROOM.get(id).fetch('https://a-word-to-someone.internal/maintenance/status')
   const body = (await response.json()) as { active?: boolean }
   return body.active === true
 }
@@ -395,8 +396,8 @@ export default {
       const internalUrl = new URL(request.url)
       internalUrl.pathname = '/comment'
       const headers = new Headers(request.headers)
-      headers.set('x-wordbridge-client-ip', ipFromRequest(request))
-      headers.set('x-wordbridge-country', countryFromRequest(request))
+      headers.set('x-a-word-to-someone-client-ip', ipFromRequest(request))
+      headers.set('x-a-word-to-someone-country', countryFromRequest(request))
       const body = await request.text()
       if (new TextEncoder().encode(body).byteLength > MAX_HTTP_BODY_BYTES) {
         return securedText('Request body too large', { status: 413 })
@@ -458,7 +459,7 @@ export default {
 
     if (url.pathname === '/sitemap.xml') {
       if (request.method !== 'GET' && request.method !== 'HEAD') return securedText('Method not allowed', { status: 405 })
-      return securedText('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://wordbridge.studio-orionn.com/</loc></url></urlset>', {
+      return securedText(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://${PUBLIC_HOST}/</loc></url></urlset>`, {
         headers: { 'content-type': 'application/xml; charset=UTF-8', 'cache-control': 'public, max-age=86400' },
       })
     }
@@ -893,7 +894,7 @@ export class WordBridgeRoom extends DurableObject {
 
     const now = Date.now()
     this.cleanupTransientData(now)
-    const ip = request.headers.get('x-wordbridge-client-ip') || ipFromRequest(request)
+    const ip = request.headers.get('x-a-word-to-someone-client-ip') || ipFromRequest(request)
     const recentCount = Number(
       sqlRows<{ count: number }>(
         this.ctx.storage.sql.exec(
@@ -911,7 +912,7 @@ export class WordBridgeRoom extends DurableObject {
       'INSERT INTO comments (id, body, country, ip_address, created_at) VALUES (?, ?, ?, ?, ?)',
       createId(),
       text,
-      request.headers.get('x-wordbridge-country') || countryFromRequest(request),
+      request.headers.get('x-a-word-to-someone-country') || countryFromRequest(request),
       ip,
       now,
     )

@@ -130,13 +130,13 @@ declare global {
 const DEFAULT_IDLE_TIMEOUT_MS = 30 * 60 * 1000
 const HEARTBEAT_MS = 2000
 const ACTIVE_TAB_STALE_MS = 7000
-const ACTIVE_TAB_KEY = 'wordbridge.activeTab'
+const ACTIVE_TAB_KEY = 'a-word-to-someone.activeTab'
 const MAX_LOCAL_WORDS = 5
 const MAX_COMMENT_LENGTH = 800
 const TEXT = {
   addressBlocked: '\u30e1\u30fc\u30eb\u30a2\u30c9\u30ec\u30b9\u3001IP\u30a2\u30c9\u30ec\u30b9\u3001\u30ed\u30fc\u30ab\u30eb\u30db\u30b9\u30c8\u306f\u9001\u4fe1\u3067\u304d\u307e\u305b\u3093\u3002',
   appNotice: '\u3053\u3053\u306f\u516c\u958b\u306b\u8fd1\u3044\u8a00\u8449\u306e\u6d41\u308c\u3067\u3059\u3002\u500b\u4eba\u60c5\u5831\u3001\u6a5f\u5bc6\u60c5\u5831\u3001\u30d1\u30b9\u30ef\u30fc\u30c9\u3001\u696d\u52d9\u79d8\u5bc6\u3001\u9055\u6cd5\u307e\u305f\u306f\u6709\u5bb3\u306a\u5185\u5bb9\u306f\u5165\u529b\u3057\u306a\u3044\u3067\u304f\u3060\u3055\u3044\u3002',
-  beforeUse: 'WordBridge\u3092\u4f7f\u3046\u524d\u306b',
+  beforeUse: 'A Word to Someone\u3092\u4f7f\u3046\u524d\u306b',
   codeBlocked: '\u30b3\u30fc\u30c9\u3001\u30b3\u30de\u30f3\u30c9\u3001\u653b\u6483\u306b\u4f7f\u308f\u308c\u308b\u53ef\u80fd\u6027\u304c\u3042\u308b\u6587\u5b57\u5217\u306f\u9001\u4fe1\u3067\u304d\u307e\u305b\u3093\u3002',
   continue: '\u7d9a\u3051\u308b',
   duplicateBody: '\u540c\u3058\u30d6\u30e9\u30a6\u30b6\u306e\u5225\u30bf\u30d6\u304c\u53d7\u4fe1\u4e2d\u3067\u3059\u3002\u901a\u4fe1\u3092\u5897\u3084\u3055\u306a\u3044\u305f\u3081\u3001\u3053\u306e\u30bf\u30d6\u3067\u306f\u53d7\u4fe1\u3092\u505c\u6b62\u3057\u3066\u3044\u307e\u3059\u3002',
@@ -353,7 +353,7 @@ function App() {
   const [maintenance, setMaintenance] = useState(false)
   const [error, setError] = useState('')
   const [displayError, setDisplayError] = useState('')
-  const [accepted, setAccepted] = useState(() => localStorage.getItem('wordbridge.accepted') === 'yes')
+  const [accepted, setAccepted] = useState(() => localStorage.getItem('a-word-to-someone.accepted') === 'yes')
   const [listening, setListening] = useState(false)
   const [translationEnabled, setTranslationEnabled] = useState(true)
   const [voicePlayback, setVoicePlayback] = useState(false)
@@ -645,7 +645,7 @@ function App() {
   }, [text])
 
   function acceptNotice() {
-    localStorage.setItem('wordbridge.accepted', 'yes')
+    localStorage.setItem('a-word-to-someone.accepted', 'yes')
     setAccepted(true)
   }
 
@@ -888,7 +888,7 @@ function App() {
 
      <header className="topbar">
         <div>
-          <p className="brand">WordBridge</p>
+          <p className="brand">A Word to Someone</p>
           <p className="tagline">{TEXT.tagline}</p>
         </div>
         <div className="top-right">
@@ -899,7 +899,7 @@ function App() {
           <div className="sender-likes" title="\u3042\u306a\u305f\u306e\u8a00\u8449\u3078\u306e\u30cf\u30fc\u30c8">
             <span className="sender-heart" aria-hidden="true">♥</span> {senderLikes}
           </div>
-          <div className="top-actions" aria-label="WordBridge controls">
+          <div className="top-actions" aria-label="A Word to Someone controls">
             <button className="top-icon symbol-icon" type="button" onClick={() => setDialog('privacy')} title="\u30d7\u30e9\u30a4\u30d0\u30b7\u30fc\u30dd\u30ea\u30b7\u30fc" aria-label="\u30d7\u30e9\u30a4\u30d0\u30b7\u30fc\u30dd\u30ea\u30b7\u30fc">
               ⓘ
             </button>

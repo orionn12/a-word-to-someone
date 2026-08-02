@@ -229,7 +229,7 @@ function App() {
     <main className="admin-shell">
       <header className="admin-topbar">
         <div>
-          <p className="admin-brand">WordBridge</p>
+          <p className="admin-brand">A Word to Someone</p>
           <p className="admin-title">{'\u904b\u55b6\u72b6\u614b'}</p>
         </div>
         <button

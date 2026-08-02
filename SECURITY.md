@@ -3,7 +3,7 @@
 ## Application controls
 
 - The public application does not provide user accounts, user passwords, file uploads, or card-data entry fields.
-- Payments must use Stripe-hosted Payment Links or Stripe Invoicing. Card details must never be sent to WordBridge.
+- Payments must use Stripe-hosted Payment Links or Stripe Invoicing. Card details must never be sent to A Word to Someone.
 - The admin hostname is protected by Cloudflare Access. The Worker additionally verifies the Cloudflare Access JWT before serving admin assets or APIs.
 - Public comment requests require same-origin JSON requests and are limited to 4 KiB. WebSocket messages are limited to 2 KiB and require a same-origin WebSocket upgrade.
 - Posts are rate-limited by a non-reversible HMAC identifier derived from the source IP. The short-lived counter is held in Durable Object SQLite so reconnecting does not reset it.
@@ -15,7 +15,7 @@
 
 Before accepting real payments, the operator must complete and keep these controls enabled:
 
-1. In Cloudflare Zero Trust, require independent MFA for `admin.wordbridge.studio-orionn.com` and enroll at least one authenticator plus a backup method.
+1. In Cloudflare Zero Trust, require independent MFA for `admin.a-word-to-someone.studio-orionn.com` and enroll at least one authenticator plus a backup method.
 2. Keep the Cloudflare Access policy limited to the operator's email address. Review admin access and MFA devices at least monthly.
 3. Keep Windows security updates and Microsoft Defender real-time protection enabled on development devices. Run a full scan before releases and after a suspected compromise.
 4. Use only Stripe-hosted payment pages. Confirm Stripe Radar protections and required authentication settings in Stripe before making a link public.

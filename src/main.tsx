@@ -5,7 +5,7 @@ import App from './App.tsx'
 import AdminApp from './AdminApp.tsx'
 
 const isAdmin =
-  location.hostname === 'admin.wordbridge.studio-orionn.com' ||
+  location.hostname === 'admin.a-word-to-someone.studio-orionn.com' ||
   new URLSearchParams(location.search).has('admin')
 
 createRoot(document.getElementById('root')!).render(

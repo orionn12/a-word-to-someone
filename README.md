@@ -1,4 +1,4 @@
-# WordBridge
+# A Word to Someone
 
 匿名で短い言葉を誰かへ届ける、ログイン不要のリアルタイムWebアプリです。
 
@@ -42,22 +42,22 @@ npx wrangler secret put IP_HASH_SECRET
 npm run cf:deploy
 ```
 
-`IP_HASH_SECRET` を本番環境で未設定のまま公開しないでください。設定後、Cloudflare Dashboard の **Workers & Pages** から `wordbridge` を開き、Custom Domain に `wordbridge.studio-orionn.com` を追加します。
+`IP_HASH_SECRET` を本番環境で未設定のまま公開しないでください。設定後、Cloudflare Dashboard の **Workers & Pages** から `a-word-to-someone` を開き、Custom Domain に `a-word-to-someone.studio-orionn.com` を追加します。
 
 動作確認URL:
 
 ```text
-https://wordbridge.studio-orionn.com/health
+https://a-word-to-someone.studio-orionn.com/health
 ```
 
 ## 管理画面
 
-管理画面は `https://admin.wordbridge.studio-orionn.com` です。投稿本文、IPアドレス、IP由来の識別子は表示せず、接続数、配信待ち数、反応待ち数、投稿量、禁止設定数、停止数、いいね数だけを表示します。
+管理画面は `https://admin.a-word-to-someone.studio-orionn.com` です。投稿本文、IPアドレス、IP由来の識別子は表示せず、接続数、配信待ち数、反応待ち数、投稿量、禁止設定数、停止数、いいね数だけを表示します。
 
 管理APIはCloudflare Accessの署名付きJWTを検証します。初回だけCloudflare Dashboardで次を設定してください。
 
 1. **Zero Trust** を開き、組織を作成します。
-2. **Access controls > Applications** で `admin.wordbridge.studio-orionn.com` を対象にしたSelf-hosted applicationを作成します。
+2. **Access controls > Applications** で `admin.a-word-to-someone.studio-orionn.com` を対象にしたSelf-hosted applicationを作成します。
 3. ポリシーは、あなたのメールアドレスだけをAllowにします。Cloudflareアカウント認証、またはOne-time PINを使えます。
 4. アプリ詳細の **AUD tag** と、Zero Trust組織のチームドメイン（`example.cloudflareaccess.com` の形式）を確認します。
 
