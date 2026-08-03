@@ -1307,7 +1307,7 @@ export class AWordToSomeoneRoom extends DurableObject {
     const word: MessageRow = {
       id: createId(),
       text,
-      country: sanitizeText(payload.country || client.country) || 'unknown',
+      country: client.country || 'unknown',
       created_at: now,
       sender_key: client.visitorKey,
       target_deliveries: targetDeliveries,

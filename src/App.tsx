@@ -160,8 +160,9 @@ const TEXT_JA = {
   start: '\u7406\u89e3\u3057\u3066\u306f\u3058\u3081\u308b',
   statusConnecting: '\u63a5\u7d9a\u4e2d',
   tagline: '\u305d\u306e\u4e00\u8a00\u304c\u8ab0\u304b\u306b\u5c4a\u304f',
-  translateOff: '\u7ffb\u8a33\u30aa\u30d5',
-  translateOn: '\u7ffb\u8a33\u30aa\u30f3',
+  showOriginal: '\u539f\u6587',
+  showTranslation: '\u7ffb\u8a33\u6587',
+  sentFrom: '{country}\u304b\u3089',
   takeOver: '\u3053\u306e\u30bf\u30d6\u3067\u4f7f\u3046',
   ban: '\u7981\u6b62\u8a2d\u5b9a',
   banSent: '\u7981\u6b62\u8a2d\u5b9a\u6e08\u307f',
@@ -236,8 +237,9 @@ const TEXT_EN: UiText = {
   start: 'I understand, start',
   statusConnecting: 'Connecting',
   tagline: 'A word reaches someone',
-  translateOff: 'Message translation off',
-  translateOn: 'Message translation on',
+  showOriginal: 'Original',
+  showTranslation: 'Translation',
+  sentFrom: 'From {country}',
   takeOver: 'Use this tab',
   ban: 'Safety report',
   banSent: 'Reported',
@@ -286,7 +288,7 @@ const TEXT_EN: UiText = {
 const PRIVACY_POLICY_JA = [
   '\u672c\u30b5\u30fc\u30d3\u30b9\u306f\u3001\u77ed\u3044\u8a00\u8449\u3092\u4ed6\u306e\u5229\u7528\u8005\u306b\u5c4a\u3051\u308b\u305f\u3081\u306e\u516c\u958b\u578b\u30b5\u30fc\u30d3\u30b9\u3067\u3059\u3002\u500b\u4eba\u60c5\u5831\u3001\u6a5f\u5bc6\u60c5\u5831\u3001\u8a8d\u8a3c\u60c5\u5831\u3092\u6295\u7a3f\u3057\u306a\u3044\u3067\u304f\u3060\u3055\u3044\u3002',
   '\u901a\u5e38\u306e\u6295\u7a3f\u306f\u3001\u5c4a\u304f\u76f8\u624b\u304c\u6c7a\u307e\u308b\u3068\u914d\u4fe1\u5bfe\u8c61\u304b\u3089\u524a\u9664\u3055\u308c\u307e\u3059\u3002\u4e0d\u6b63\u5229\u7528\u9632\u6b62\u306e\u305f\u3081\u3001\u63a5\u7d9a\u5143IP\u30a2\u30c9\u30ec\u30b9\u304b\u3089\u5fa9\u5143\u3067\u304d\u306a\u3044\u8b58\u5225\u5b50\u3092\u4f5c\u308a\u3001\u9001\u4fe1\u505c\u6b62\u3084\u53cd\u5fdc\u306e\u96c6\u8a08\u306b\u4f7f\u7528\u3057\u307e\u3059\u3002',
-  '\u5229\u7528\u4e2d\u306f\u3001\u63a5\u7d9a\u5143\u306e\u56fd\u30fb\u5730\u57df\u60c5\u5831\u3092\u3001\u914d\u4fe1\u3068\u63a5\u7d9a\u72b6\u6cc1\u306e\u8868\u793a\u306e\u305f\u3081\u306b\u53d6\u5f97\u3057\u307e\u3059\u3002\u3053\u308c\u306f\u4f4f\u6240\u3084\u6b63\u78ba\u306a\u4f4d\u7f6e\u3092\u793a\u3059\u3082\u306e\u3067\u306f\u3042\u308a\u307e\u305b\u3093\u3002',
+  '\u5229\u7528\u4e2d\u306f\u3001\u63a5\u7d9a\u5143\u306e\u56fd\u30fb\u5730\u57df\u60c5\u5831\u3092\u3001\u914d\u4fe1\u3001\u9001\u4fe1\u5143\u306e\u56fd\u30fb\u5730\u57df\u8868\u793a\u3001\u63a5\u7d9a\u72b6\u6cc1\u306e\u8868\u793a\u306e\u305f\u3081\u306b\u53d6\u5f97\u3057\u307e\u3059\u3002\u3053\u308c\u306f\u4f4f\u6240\u3084\u6b63\u78ba\u306a\u4f4d\u7f6e\u3092\u793a\u3059\u3082\u306e\u3067\u306f\u3042\u308a\u307e\u305b\u3093\u3002',
   '\u30cf\u30fc\u30c8\u3001\u7981\u6b62\u8a2d\u5b9a\u3001\u63a5\u7d9a\u72b6\u6cc1\u306f\u30b5\u30fc\u30d3\u30b9\u306e\u5b89\u5168\u3068\u904b\u55b6\u306e\u305f\u3081\u306b\u96c6\u8a08\u3057\u307e\u3059\u3002\u7981\u6b62\u8a2d\u5b9a\u306f\u4e0d\u6b63\u5229\u7528\u9632\u6b62\u306e\u305f\u3081\u306e\u81ea\u52d5\u7684\u306a\u5229\u7528\u5236\u9650\u306b\u4f7f\u7528\u3057\u307e\u3059\u3002',
   '\u5236\u4f5c\u8005\u3078\u306e\u901a\u5e38\u30b3\u30e1\u30f3\u30c8\u3067\u306f\u3001\u30b3\u30e1\u30f3\u30c8\u672c\u6587\u3001\u56fd\u30fb\u5730\u57df\u3001\u63a5\u7d9a\u5143IP\u30a2\u30c9\u30ec\u30b9\u3001\u9001\u4fe1\u6642\u523b\u3092\u3001\u4e0d\u6b63\u5229\u7528\u5bfe\u5fdc\u3068\u904b\u55b6\u6539\u5584\u306e\u305f\u3081\u306b\u4fdd\u5b58\u3057\u307e\u3059\u3002\u8fd4\u4fe1\u306f\u884c\u308f\u305a\u3001\u30e1\u30fc\u30eb\u30a2\u30c9\u30ec\u30b9\u3082\u53d6\u5f97\u3057\u307e\u305b\u3093\u3002IP\u30a2\u30c9\u30ec\u30b9\u306f\u9001\u4fe1\u304b\u308990\u65e5\u5f8c\u306b\u7ba1\u7406\u753b\u9762\u304b\u3089\u9664\u5916\u3055\u308c\u307e\u3059\u3002',
   '\u6c7a\u6e08\u30fb\u8fd4\u91d1\u306b\u95a2\u3059\u308b\u30b3\u30e1\u30f3\u30c8\u3067\u306f\u3001\u30b3\u30e1\u30f3\u30c8\u672c\u6587\u3001\u56fd\u30fb\u5730\u57df\u3001\u63a5\u7d9a\u5143IP\u30a2\u30c9\u30ec\u30b9\u3001\u9001\u4fe1\u6642\u523b\u3068\u3001\u4efb\u610f\u3067\u5165\u529b\u3055\u308c\u305f\u8fd4\u4fe1\u5148\u30e1\u30fc\u30eb\u30a2\u30c9\u30ec\u30b9\u3092\u3001\u6c7a\u6e08\u30b5\u30dd\u30fc\u30c8\u306e\u305f\u3081\u306b\u6700\u59276\u304b\u6708\u4fdd\u5b58\u3057\u307e\u3059\u3002IP\u30a2\u30c9\u30ec\u30b9\u306f\u9001\u4fe1\u304b\u308990\u65e5\u5f8c\u306b\u7ba1\u7406\u753b\u9762\u304b\u3089\u9664\u5916\u3055\u308c\u307e\u3059\u3002',
@@ -298,7 +300,7 @@ const PRIVACY_POLICY_JA = [
 const PRIVACY_POLICY_EN = [
   'This is a public service for sending short words to other people. Do not submit personal, confidential, or authentication information.',
   'Normal posts are removed from delivery once their recipients have been selected. To prevent abuse, the service creates a non-reversible identifier from the connection IP address for sending limits and feedback aggregation.',
-  'While using the service, country or region information from the connection is used for delivery and connection status. It does not show an address or precise location.',
+  'While using the service, country or region information from the connection is used for delivery, sender country or region labels, and connection status. It does not show an address or precise location.',
   'Heart reactions, safety reports, and connection status are aggregated for service safety and operations. Safety reports can trigger automated posting restrictions.',
   'For ordinary comments to the creator, the comment, country or region, connection IP address, and submission time are stored for abuse response and service improvement. Ordinary comments are not a reply channel and do not collect email addresses. The IP address is removed from the admin view after 90 days.',
   'For payment or refund comments, the comment, country or region, connection IP address, submission time, and any optional reply email address are stored for payment support for up to six months. The IP address is removed from the admin view after 90 days.',
@@ -344,17 +346,23 @@ function getIdleTimeoutMs() {
   return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : DEFAULT_IDLE_TIMEOUT_MS
 }
 
-function getRegion() {
-  const locale = new Intl.Locale(navigator.language || 'ja-JP')
-  return locale.region || 'JP'
-}
-
 function normalizeLanguage(language: string) {
   return (language || 'ja').toLowerCase().split('-')[0] || 'ja'
 }
 
 function getTargetLanguage() {
   return normalizeLanguage(navigator.language || 'ja-JP')
+}
+
+function getCountryName(country: string, targetLanguage: string) {
+  const normalizedCountry = country.trim().toUpperCase()
+  if (!/^[A-Z]{2}$/.test(normalizedCountry) || normalizedCountry === 'XX') return ''
+
+  try {
+    return new Intl.DisplayNames([targetLanguage], { type: 'region' }).of(normalizedCountry) || normalizedCountry
+  } catch {
+    return normalizedCountry
+  }
 }
 
 function inferLanguage(value: string) {
@@ -500,7 +508,7 @@ function App() {
   const [displayError, setDisplayError] = useState('')
   const [accepted, setAccepted] = useState(() => localStorage.getItem('a-word-to-someone.accepted') === 'yes')
   const [listening, setListening] = useState(false)
-  const [translationEnabled, setTranslationEnabled] = useState(true)
+  const [showOriginalByWord, setShowOriginalByWord] = useState<Record<string, boolean>>({})
   const [voicePlayback, setVoicePlayback] = useState(false)
   const [senderLikes, setSenderLikes] = useState(0)
   const [feedbackByWord, setFeedbackByWord] = useState<Record<string, 'like' | 'ban'>>({})
@@ -521,7 +529,6 @@ function App() {
   const idleTimerRef = useRef<number | null>(null)
   const tabIdRef = useRef(crypto.randomUUID())
 
-  const region = getRegion()
   const targetLanguage = useMemo(getTargetLanguage, [])
   const speechRecognitionAvailable = Boolean(getSpeechRecognition())
   const speechSynthesisAvailable = 'speechSynthesis' in window
@@ -603,6 +610,7 @@ function App() {
         setMaintenance(true)
         setWords([])
         setDisplayWords([])
+        setShowOriginalByWord({})
       }
       if (payload.type === 'error') {
         setError(payload.message)
@@ -688,17 +696,8 @@ function App() {
     let cancelled = false
 
     async function updateDisplayWords() {
-      if (!translationEnabled || !words.length) {
-        const nextWords = words.map((word) => ({
-          ...word,
-          displayText: word.text,
-          translationStatus: 'idle' as const,
-        }))
-        if (!cancelled) {
-          setDisplayWords(
-            nextWords,
-          )
-        }
+      if (!words.length) {
+        if (!cancelled) setDisplayWords([])
         return
       }
 
@@ -721,7 +720,7 @@ function App() {
     return () => {
       cancelled = true
     }
-  }, [targetLanguage, translationEnabled, words])
+  }, [targetLanguage, words])
 
  useEffect(() => {
    let cancelled = false
@@ -871,7 +870,6 @@ function App() {
       JSON.stringify({
         type: 'post',
         text: cleanText,
-        country: region,
       }),
     )
     setText('')
@@ -1136,15 +1134,6 @@ function App() {
               $
             </button>
             <button
-              className={translationEnabled ? 'top-icon active' : 'top-icon'}
-              type="button"
-              onClick={() => setTranslationEnabled((value) => !value)}
-              title={translationEnabled ? ui.translateOn : ui.translateOff}
-              aria-pressed={translationEnabled}
-            >
-              Aa
-            </button>
-            <button
               className={voicePlayback ? 'top-icon active' : 'top-icon'}
               type="button"
               disabled={!speechSynthesisAvailable}
@@ -1164,18 +1153,33 @@ function App() {
       <section className="stage" aria-label={ui.receivedWords}>
         {hasWords ? (
           <div className="word-stream">
-            {displayWords.map((word) => (
-              <article className="word-item" key={word.id} tabIndex={-1} aria-label={ui.receivedWords}>
-                <div className="word-body">
-                  <p>{word.displayText}</p>
-                  <div className="word-meta">
-                    <span>{word.country || 'JP'}</span>
-                    <span>
-                      {ui.deliveryCount.replace('{count}', `${word.deliveredCount}/${word.maxDeliveries}`)}
-                    </span>
+            {displayWords.map((word) => {
+              const canShowOriginal = word.translationStatus === 'translated' && word.displayText !== word.text
+              const showOriginal = Boolean(showOriginalByWord[word.id])
+              const countryName = getCountryName(word.country, targetLanguage)
+
+              return (
+                <article className="word-item" key={word.id} tabIndex={-1} aria-label={ui.receivedWords}>
+                  <div className="word-body">
+                    <p>{showOriginal ? word.text : word.displayText}</p>
+                    <div className="word-meta">
+                      {countryName && <span>{ui.sentFrom.replace('{country}', countryName)}</span>}
+                      <span>
+                        {ui.deliveryCount.replace('{count}', `${word.deliveredCount}/${word.maxDeliveries}`)}
+                      </span>
+                      {canShowOriginal && (
+                        <button
+                          className="word-original-toggle"
+                          type="button"
+                          onClick={() => setShowOriginalByWord((current) => ({ ...current, [word.id]: !showOriginal }))}
+                          aria-pressed={showOriginal}
+                        >
+                          {showOriginal ? ui.showTranslation : ui.showOriginal}
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-                <div className="word-feedback" aria-label={ui.feedbackLabel}>
+                  <div className="word-feedback" aria-label={ui.feedbackLabel}>
                   <button
                     className={feedbackByWord[word.id] === 'like' ? 'feedback-button selected' : 'feedback-button'}
                     type="button"
@@ -1194,9 +1198,10 @@ function App() {
                   >
                     {feedbackByWord[word.id] === 'ban' ? ui.banSent : ui.ban}
                   </button>
-                </div>
-              </article>
-            ))}
+                  </div>
+                </article>
+              )
+            })}
           </div>
         ) : (
           <div className="empty-state">

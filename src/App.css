@@ -123,9 +123,14 @@
 }
 
 .word-body {
-  pointer-events: none;
+  pointer-events: auto;
   user-select: none;
   -webkit-user-select: none;
+}
+
+.word-item p,
+.word-meta > span {
+  pointer-events: none;
 }
 
 .word-item p {
@@ -138,11 +143,32 @@
 
 .word-meta {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 14px;
   margin-top: 12px;
   color: #85857f;
   font-size: 12px;
+}
+
+.word-original-toggle {
+  pointer-events: auto;
+  min-height: 26px;
+  border: 1px solid #4a4a45;
+  border-radius: 999px;
+  padding: 0 9px;
+  color: #dadad2;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+}
+
+.word-original-toggle:hover,
+.word-original-toggle[aria-pressed='true'] {
+  border-color: #c9c9bd;
+  color: #101010;
+  background: #e8e8dd;
 }
 
 .word-feedback {
