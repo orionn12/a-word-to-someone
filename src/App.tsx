@@ -839,6 +839,22 @@ function App() {
     textarea.style.height = `${Math.min(textarea.scrollHeight, 132)}px`
   }, [text])
 
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape' && dialog) {
+        setDialog(null)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [dialog])
+
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.stop()
+    }
+  }, [])
+
   function acceptNotice() {
     localStorage.setItem('a-word-to-someone.accepted', 'yes')
     setAccepted(true)
@@ -886,7 +902,7 @@ function App() {
     recognition.continuous = true
     recognition.onresult = (event) => {
       let transcript = ''
-      for (let index = event.resultIndex; index < event.results.length; index += 1) {
+      for (let index = 0; index < event.results.length; index += 1) {
         transcript += event.results[index][0].transcript
       }
       updateText(transcript.trim().slice(0, 220))
