@@ -353,7 +353,6 @@ function App() {
   const [words, setWords] = useState<BridgeWord[]>([])
   const [displayWords, setDisplayWords] = useState<DisplayWord[]>([])
   const [text, setText] = useState('')
-  const [activeListeners, setActiveListeners] = useState(0)
   const [connected, setConnected] = useState(false)
   const [paused, setPaused] = useState(false)
   const [secondaryTab, setSecondaryTab] = useState(false)
@@ -389,14 +388,6 @@ function App() {
   const safetyBlock = getSafetyBlock(text)
   const hasWords = displayWords.length > 0
   const inactive = paused || secondaryTab || maintenance
-
-  const statusText = useMemo(() => {
-    if (maintenance) return '\u30e1\u30f3\u30c6\u30ca\u30f3\u30b9\u4e2d'
-    if (secondaryTab) return '\u5225\u30bf\u30d6\u3067\u63a5\u7d9a\u4e2d'
-    if (paused) return TEXT.paused
-    if (!connected) return TEXT.statusConnecting
-   return '\u53d7\u4fe1\u53ef\u80fd ' + activeListeners + '\u4eba'
-  }, [activeListeners, connected, maintenance, paused, secondaryTab])
 
   function disconnect() {
     socketRef.current?.close()
@@ -439,17 +430,12 @@ function App() {
     socket.addEventListener('message', (event) => {
       const payload = JSON.parse(event.data) as ServerPayload
       if (payload.type === 'state') {
-        setActiveListeners(payload.activeListeners)
         setSenderLikes(payload.profile.likes)
         if (payload.words.length) {
           setWords((current) => [...current, ...payload.words].slice(-MAX_LOCAL_WORDS))
         }
       }
-      if (payload.type === 'stats') {
-        setActiveListeners(payload.activeListeners)
-      }
       if (payload.type === 'word') {
-        setActiveListeners(payload.activeListeners)
         setWords((current) => [...current, payload.word].slice(-MAX_LOCAL_WORDS))
       }
       if (payload.type === 'posted') {
@@ -940,6 +926,7 @@ function App() {
               </button>
             </header>
             <p className="support-copy">{'A Word to Someone\u306e\u904b\u55b6\u30fb\u7dad\u6301\u3092\u4efb\u610f\u3067\u652f\u63f4\u3067\u304d\u307e\u3059\u3002\u652f\u6255\u3044\u306fStripe\u306e\u5b89\u5168\u306a\u6c7a\u6e08\u30da\u30fc\u30b8\u3067\u884c\u308f\u308c\u3001\u30ab\u30fc\u30c9\u60c5\u5831\u306f\u3053\u306e\u30b5\u30fc\u30d3\u30b9\u3067\u306f\u53d6\u5f97\u30fb\u4fdd\u5b58\u3057\u307e\u305b\u3093\u3002'}</p>
+            <p className="support-note">{'\u96fb\u8a71\u3067\u306e\u5bfe\u5fdc\u306f\u884c\u3063\u3066\u3044\u307e\u305b\u3093\u3002\u6c7a\u6e08\u30fb\u8fd4\u91d1\u306b\u95a2\u3059\u308b\u3054\u9023\u7d61\u306f\u3001\u4e0b\u306e\u30e1\u30c3\u30bb\u30fc\u30b8\u6b04\u304b\u3089\u304a\u9001\u308a\u304f\u3060\u3055\u3044\u3002'}</p>
             <a className="support-payment-link" href={SUPPORT_PAYMENT_LINK_URL} target="_blank" rel="noreferrer">
               {'Stripe\u3067\u652f\u63f4\u3059\u308b'}
             </a>
@@ -983,22 +970,18 @@ function App() {
           <p className="tagline">{TEXT.tagline}</p>
         </div>
         <div className="top-right">
-          <div className="live-status" aria-live="polite">
-            <span className={connected && !inactive ? 'dot online' : 'dot'} />
-            {statusText}
-          </div>
-          <div className="sender-likes" title="\u3042\u306a\u305f\u306e\u8a00\u8449\u3078\u306e\u30cf\u30fc\u30c8">
-            <span className="sender-heart" aria-hidden="true">♥</span> {senderLikes}
+          <div className="sender-likes" title={'\u3042\u306a\u305f\u306e\u8a00\u8449\u3078\u306e\u30cf\u30fc\u30c8'}>
+            <span className="sender-heart" aria-hidden="true" /> {senderLikes}
           </div>
           <div className="top-actions" aria-label="A Word to Someone controls">
-            <button className="top-icon symbol-icon" type="button" onClick={() => setDialog('privacy')} title="\u30d7\u30e9\u30a4\u30d0\u30b7\u30fc\u30dd\u30ea\u30b7\u30fc" aria-label="\u30d7\u30e9\u30a4\u30d0\u30b7\u30fc\u30dd\u30ea\u30b7\u30fc">
+            <button className="top-icon symbol-icon" type="button" onClick={() => setDialog('privacy')} title={'\u30d7\u30e9\u30a4\u30d0\u30b7\u30fc\u30dd\u30ea\u30b7\u30fc'} aria-label={'\u30d7\u30e9\u30a4\u30d0\u30b7\u30fc\u30dd\u30ea\u30b7\u30fc'}>
               ⓘ
             </button>
-            <button className="top-icon symbol-icon" type="button" onClick={() => setDialog('comment')} title="\u5236\u4f5c\u8005\u3078\u30b3\u30e1\u30f3\u30c8" aria-label="\u5236\u4f5c\u8005\u3078\u30b3\u30e1\u30f3\u30c8">
+            <button className="top-icon symbol-icon" type="button" onClick={() => setDialog('comment')} title={'\u5236\u4f5c\u8005\u3078\u30b3\u30e1\u30f3\u30c8'} aria-label={'\u5236\u4f5c\u8005\u3078\u30b3\u30e1\u30f3\u30c8'}>
               ✉
             </button>
-            <button className="top-icon support-icon" type="button" onClick={() => setDialog('support')} title="\u904b\u55b6\u3092\u652f\u63f4\u3059\u308b" aria-label="\u904b\u55b6\u3092\u652f\u63f4\u3059\u308b">
-              {'\u00a5'}
+            <button className="top-icon support-icon" type="button" onClick={() => setDialog('support')} title={'\u904b\u55b6\u3092\u652f\u63f4\u3059\u308b'} aria-label={'\u904b\u55b6\u3092\u652f\u63f4\u3059\u308b'}>
+              $
             </button>
             <button
               className={translationEnabled ? 'top-icon active' : 'top-icon'}
@@ -1017,7 +1000,10 @@ function App() {
               title={voicePlayback ? '\u81ea\u52d5\u8aad\u307f\u4e0a\u3052\u30aa\u30f3' : '\u81ea\u52d5\u8aad\u307f\u4e0a\u3052\u30aa\u30d5'}
               aria-pressed={voicePlayback}
             >
-              )))
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 10v4h4l5 4V6l-5 4H4Z" />
+                <path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12" />
+              </svg>
             </button>
           </div>
         </div>

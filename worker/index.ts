@@ -6,6 +6,8 @@ interface Env {
   ASSETS: Fetcher
   IP_HASH_SECRET?: string
   ROOM: DurableObjectNamespace<AWordToSomeoneRoom>
+  STRIPE_SUPPORT_PAYMENT_LINK_ID?: string
+  STRIPE_WEBHOOK_SECRET?: string
 }
 
 type ClientState = {
@@ -50,6 +52,20 @@ type PaymentCommentRow = CommentRow & {
   reply_email: string | null
 }
 
+type StripeCheckoutSession = {
+  amount_total?: unknown
+  currency?: unknown
+  id?: unknown
+  payment_link?: unknown
+  payment_status?: unknown
+}
+
+type StripeWebhookEvent = {
+  data?: { object?: StripeCheckoutSession }
+  id?: unknown
+  type?: unknown
+}
+
 type AdminStats = {
   activeByCountry: Array<{ country: string; connections: number }>
   activeListeners: number
@@ -63,6 +79,8 @@ type AdminStats = {
   postsLastFiveMinutes: number
   queuedWords: number
   reportsLast24Hours: number
+  supportPaymentCount: number
+  supportTotalJpy: number
   updatedAt: number
 }
 
@@ -115,6 +133,8 @@ const MAX_PAYMENT_COMMENTS_PER_IP_PER_DAY = 2
 const COMMENT_IP_RETENTION_MS = 90 * 24 * 60 * 60 * 1000
 const PAYMENT_COMMENT_RETENTION_MS = 180 * 24 * 60 * 60 * 1000
 const MAX_REPLY_EMAIL_LENGTH = 254
+const MAX_STRIPE_WEBHOOK_BODY_BYTES = 256 * 1024
+const STRIPE_SIGNATURE_TOLERANCE_MS = 5 * 60 * 1000
 
 const SAFETY_RULES = [
   {
@@ -295,6 +315,71 @@ function sqlRows<T extends Record<string, unknown>>(cursor: unknown) {
   return Array.from(cursor as Iterable<T>)
 }
 
+function constantTimeEqual(left: string, right: string) {
+  if (left.length !== right.length) return false
+
+  let difference = 0
+  for (let index = 0; index < left.length; index += 1) {
+    difference |= left.charCodeAt(index) ^ right.charCodeAt(index)
+  }
+  return difference === 0
+}
+
+async function verifyStripeWebhookSignature(body: string, signatureHeader: string | null, secret: string) {
+  if (!signatureHeader) return false
+
+  const parts = signatureHeader.split(',').map((part) => {
+    const [key, value] = part.trim().split('=')
+    return { key, value }
+  })
+  const timestamp = parts.find((part) => part.key === 't')?.value
+  const signatures = parts
+    .filter((part) => part.key === 'v1')
+    .map((part) => part.value)
+    .filter((value): value is string => Boolean(value))
+  const timestampSeconds = Number(timestamp)
+
+  if (
+    !Number.isSafeInteger(timestampSeconds) ||
+    Math.abs(Date.now() - timestampSeconds * 1000) > STRIPE_SIGNATURE_TOLERANCE_MS ||
+    signatures.length === 0
+  ) {
+    return false
+  }
+
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  )
+  const signature = await crypto.subtle.sign(
+    'HMAC',
+    key,
+    new TextEncoder().encode(timestamp + '.' + body),
+  )
+  const expected = Array.from(
+    new Uint8Array(signature),
+    (byte) => byte.toString(16).padStart(2, '0'),
+  ).join('')
+
+  return signatures.some((candidate) => constantTimeEqual(candidate, expected))
+}
+
+function isPaidJpySupportSession(session: StripeCheckoutSession | undefined, paymentLinkId: string) {
+  return (
+    typeof session?.id === 'string' &&
+    typeof session.amount_total === 'number' &&
+    Number.isSafeInteger(session.amount_total) &&
+    session.amount_total > 0 &&
+    typeof session.currency === 'string' &&
+    session.currency.toLowerCase() === 'jpy' &&
+    session.payment_status === 'paid' &&
+    session.payment_link === paymentLinkId
+  )
+}
+
 function decodeBase64Url(value: string) {
   const normalized = value.replace(/-/g, '+').replace(/_/g, '/')
   const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')
@@ -400,6 +485,55 @@ export default {
         return securedText('Method not allowed', { status: 405 }, true)
       }
       return securedResponse(await env.ASSETS.fetch(request), true)
+    }
+
+    if (url.hostname === PUBLIC_HOST && url.pathname === '/api/stripe/webhook') {
+      if (request.method !== 'POST') return securedText('Method not allowed', { status: 405 })
+      if (!env.STRIPE_WEBHOOK_SECRET || !env.STRIPE_SUPPORT_PAYMENT_LINK_ID) {
+        return securedText('Stripe webhook is not configured', { status: 503 })
+      }
+
+      const body = await request.text()
+      if (new TextEncoder().encode(body).byteLength > MAX_STRIPE_WEBHOOK_BODY_BYTES) {
+        return securedText('Request body too large', { status: 413 })
+      }
+      const isValid = await verifyStripeWebhookSignature(
+        body,
+        request.headers.get('stripe-signature'),
+        env.STRIPE_WEBHOOK_SECRET,
+      )
+      if (!isValid) return securedText('Invalid Stripe signature', { status: 400 })
+
+      let event: StripeWebhookEvent
+      try {
+        event = JSON.parse(body) as StripeWebhookEvent
+      } catch {
+        return securedText('Invalid webhook body', { status: 400 })
+      }
+
+      if (
+        (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') &&
+        isPaidJpySupportSession(event.data?.object, env.STRIPE_SUPPORT_PAYMENT_LINK_ID)
+      ) {
+        const id = env.ROOM.idFromName('global')
+        const response = await env.ROOM.get(id).fetch(new Request(
+          'https://a-word-to-someone.internal/stripe/support-payment',
+          {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              amount: event.data?.object?.amount_total,
+              createdAt: Date.now(),
+              currency: event.data?.object?.currency,
+              eventId: event.id,
+              paymentId: event.data?.object?.id,
+            }),
+          },
+        ))
+        if (!response.ok) return securedText('Unable to record support payment', { status: 500 })
+      }
+
+      return securedText('ok')
     }
 
     if (url.pathname === '/api/comment') {
@@ -556,6 +690,11 @@ export class AWordToSomeoneRoom extends DurableObject {
     if (url.pathname === '/payment-comment') {
       if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 })
       return this.createPaymentComment(request)
+    }
+
+    if (url.pathname === '/stripe/support-payment') {
+      if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 })
+      return this.recordSupportPayment(request)
     }
 
     if (url.pathname === '/health') {
@@ -743,6 +882,14 @@ export class AWordToSomeoneRoom extends DurableObject {
       );
       CREATE INDEX IF NOT EXISTS payment_comments_created_at ON payment_comments(created_at);
       CREATE INDEX IF NOT EXISTS payment_comments_ip_created_at ON payment_comments(ip_address, created_at);
+      CREATE TABLE IF NOT EXISTS support_payments (
+        payment_id TEXT PRIMARY KEY,
+        event_id TEXT NOT NULL UNIQUE,
+        amount INTEGER NOT NULL,
+        currency TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS support_payments_created_at ON support_payments(created_at);
     `)
   }
 
@@ -891,6 +1038,11 @@ export class AWordToSomeoneRoom extends DurableObject {
         this.ctx.storage.sql.exec('SELECT COALESCE(SUM(likes), 0) AS count FROM sender_state'),
       )[0]?.count ?? 0,
     )
+    const supportPayments = sqlRows<{ amount: number; count: number }>(
+      this.ctx.storage.sql.exec(
+        "SELECT COALESCE(SUM(amount), 0) AS amount, COUNT(*) AS count FROM support_payments WHERE currency = 'jpy'",
+      ),
+    )[0]
 
     return {
       activeByCountry: this.getConnectionsByCountry(),
@@ -905,6 +1057,8 @@ export class AWordToSomeoneRoom extends DurableObject {
       postsLastFiveMinutes,
       queuedWords,
       reportsLast24Hours,
+      supportPaymentCount: Number(supportPayments?.count ?? 0),
+      supportTotalJpy: Number(supportPayments?.amount ?? 0),
       updatedAt: now,
     }
   }
@@ -998,6 +1152,40 @@ export class AWordToSomeoneRoom extends DurableObject {
       ipAddress: comment.ip_address,
       createdAt: Number(comment.created_at),
     }))
+  }
+
+  private async recordSupportPayment(request: Request) {
+    const body = (await request.json().catch(() => null)) as {
+      amount?: unknown
+      createdAt?: unknown
+      currency?: unknown
+      eventId?: unknown
+      paymentId?: unknown
+    } | null
+    if (
+      typeof body?.eventId !== 'string' ||
+      !body.eventId ||
+      typeof body.paymentId !== 'string' ||
+      !body.paymentId ||
+      typeof body.amount !== 'number' ||
+      !Number.isSafeInteger(body.amount) ||
+      body.amount <= 0 ||
+      body.currency !== 'jpy' ||
+      typeof body.createdAt !== 'number' ||
+      !Number.isSafeInteger(body.createdAt)
+    ) {
+      return new Response('Invalid support payment', { status: 400 })
+    }
+
+    this.ctx.storage.sql.exec(
+      'INSERT OR IGNORE INTO support_payments (payment_id, event_id, amount, currency, created_at) VALUES (?, ?, ?, ?, ?)',
+      body.paymentId,
+      body.eventId,
+      body.amount,
+      body.currency,
+      body.createdAt,
+    )
+    return Response.json({ ok: true })
   }
 
   private async createPaymentComment(request: Request) {

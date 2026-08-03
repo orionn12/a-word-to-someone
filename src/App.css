@@ -72,6 +72,16 @@
   background: #f7f7f2;
 }
 
+.top-icon svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .dot {
   width: 9px;
   height: 9px;
@@ -533,12 +543,14 @@ textarea:focus-visible {
   color: #e64d54;
   font-size: 0;
   line-height: 1;
+  transform: scaleX(1.16) scaleY(1.1);
+  transform-origin: center;
 }
 
 .sender-heart::after,
 .feedback-heart::after {
   content: '\2665';
-  font-size: 18px;
+  font-size: 21px;
 }
 
 .symbol-icon {
@@ -674,7 +686,8 @@ textarea:focus-visible {
 
 .support-icon {
   color: #f4d36d;
-  font-size: 20px;
+  font-size: 22px;
+  font-weight: 800;
 }
 
 .support-panel {
@@ -686,6 +699,13 @@ textarea:focus-visible {
   color: #c6c6bf;
   font-size: 14px;
   line-height: 1.65;
+}
+
+.support-note {
+  margin: -6px 0 0;
+  color: #aaa9a4;
+  font-size: 13px;
+  line-height: 1.55;
 }
 
 .support-payment-link {
@@ -702,8 +722,9 @@ textarea:focus-visible {
 }
 
 .support-payment-link::before {
-  content: '\00a5';
-  font-size: 18px;
+  content: '\2665';
+  font-size: 20px;
+  transform: scaleX(1.16) scaleY(1.1);
 }
 
 .support-message-section {

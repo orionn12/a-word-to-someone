@@ -41,6 +41,8 @@ type AdminStats = {
   postsLastFiveMinutes: number
   queuedWords: number
   reportsLast24Hours: number
+  supportPaymentCount: number
+  supportTotalJpy: number
   updatedAt: number
 }
 
@@ -59,7 +61,20 @@ const CARDS: StatCard[] = [
   { label: '\u7981\u6b62\u8a2d\u5b9a 24\u6642\u9593', value: 'reportsLast24Hours' },
   { label: '\u9001\u4fe1\u505c\u6b62\u4e2d', value: 'activeBans' },
   { label: '\u9001\u4fe1\u8005\u3078\u306e\u3044\u3044\u306d', value: 'likesTotal' },
+  { label: '\u652f\u63f4\u4ef6\u6570', value: 'supportPaymentCount' },
+  { label: '\u652f\u63f4\u5408\u8a08', value: 'supportTotalJpy' },
 ]
+
+function formatStatValue(stats: AdminStats, value: StatCard['value']) {
+  if (value === 'supportTotalJpy') {
+    return new Intl.NumberFormat('ja-JP', {
+      style: 'currency',
+      currency: 'JPY',
+      maximumFractionDigits: 0,
+    }).format(stats[value])
+  }
+  return String(stats[value])
+}
 
 function formatTime(timestamp: number) {
   return new Intl.DateTimeFormat('ja-JP', {
@@ -383,7 +398,7 @@ function App() {
               {CARDS.map((card) => (
                 <article className="admin-stat" key={card.value}>
                   <p>{card.label}</p>
-                  <strong>{stats?.[card.value] ?? '-'}</strong>
+                  <strong>{stats ? formatStatValue(stats, card.value) : '-'}</strong>
                 </article>
               ))}
             </div>
