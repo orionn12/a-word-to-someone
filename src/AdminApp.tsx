@@ -19,6 +19,15 @@ type DisplayComment = CreatorComment & {
   japaneseBody: string
 }
 
+type PaymentComment = CreatorComment & {
+  replyEmail: string | null
+}
+
+type DisplayPaymentComment = PaymentComment & {
+  japaneseBody: string
+  sourceLanguage: string
+}
+
 type AdminStats = {
   activeByCountry: Array<{ country: string; connections: number }>
   activeListeners: number
@@ -90,6 +99,36 @@ async function translateToJapanese(value: string) {
   }
 }
 
+async function translatePaymentComment(value: string) {
+  const Detector = window.LanguageDetector
+  const Translator = window.Translator
+  if (!Detector || !Translator || !value.trim()) return { japaneseBody: value, sourceLanguage: 'unknown' }
+
+  try {
+    const detector = await Detector.create()
+    const detected = (await detector.detect(value))[0]
+    const sourceLanguage = detected?.detectedLanguage || detected?.language || 'unknown'
+    if (sourceLanguage === 'ja') return { japaneseBody: value, sourceLanguage }
+    const availability = Translator.availability
+      ? await Translator.availability({ sourceLanguage, targetLanguage: 'ja' })
+      : 'available'
+    if (availability === 'no' || availability === 'unavailable') return { japaneseBody: value, sourceLanguage }
+    const translator = await Translator.create({ sourceLanguage, targetLanguage: 'ja' })
+    return { japaneseBody: await translator.translate(value), sourceLanguage }
+  } catch {
+    return { japaneseBody: value, sourceLanguage: 'unknown' }
+  }
+}
+
+function formatLanguage(language: string) {
+  if (language === 'unknown') return '\u4e0d\u660e'
+  try {
+    return new Intl.DisplayNames(['ja'], { type: 'language' }).of(language) ?? language
+  } catch {
+    return language
+  }
+}
+
 function formatCommentTime(timestamp: number) {
   return new Intl.DateTimeFormat('ja-JP', {
     dateStyle: 'medium',
@@ -144,9 +183,11 @@ function DailyChart({
 
 function App() {
   const [stats, setStats] = useState<AdminStats | null>(null)
-  const [tab, setTab] = useState<'overview' | 'comments'>('overview')
+  const [tab, setTab] = useState<'overview' | 'comments' | 'payment-comments'>('overview')
   const [comments, setComments] = useState<DisplayComment[]>([])
   const [commentsLoaded, setCommentsLoaded] = useState(false)
+  const [paymentComments, setPaymentComments] = useState<DisplayPaymentComment[]>([])
+  const [paymentCommentsLoaded, setPaymentCommentsLoaded] = useState(false)
   const [commentsLoading, setCommentsLoading] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -192,6 +233,26 @@ function App() {
     }
   }
 
+  async function loadPaymentComments() {
+    setCommentsLoading(true)
+    setError('')
+    try {
+      const response = await fetch('/api/payment-comments', { credentials: 'same-origin' })
+      if (response.status === 401) throw new Error('Cloudflare Access\u3078\u306e\u30b5\u30a4\u30f3\u30a4\u30f3\u304c\u5fc5\u8981\u3067\u3059\u3002')
+      if (!response.ok) throw new Error('\u6c7a\u6e08\u30b3\u30e1\u30f3\u30c8\u3092\u53d6\u5f97\u3067\u304d\u307e\u305b\u3093\u3067\u3057\u305f\u3002')
+      const rows = (await response.json()) as PaymentComment[]
+      const localized = await Promise.all(
+        rows.map(async (comment) => ({ ...comment, ...(await translatePaymentComment(comment.body)) })),
+      )
+      setPaymentComments(localized)
+      setPaymentCommentsLoaded(true)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : '\u6c7a\u6e08\u30b3\u30e1\u30f3\u30c8\u3092\u53d6\u5f97\u3067\u304d\u307e\u305b\u3093\u3067\u3057\u305f\u3002')
+    } finally {
+      setCommentsLoading(false)
+    }
+  }
+
   async function updateMaintenance(active: boolean) {
     const confirmation = active
       ? '\u516c\u958b\u3092\u4e00\u6642\u505c\u6b62\u3057\u307e\u3059\u304b\uff1f\n\u73fe\u5728\u306e\u5229\u7528\u8005\u306e\u63a5\u7d9a\u306f\u7d42\u4e86\u3055\u308c\u3001\u30e1\u30f3\u30c6\u30ca\u30f3\u30b9\u753b\u9762\u304c\u8868\u793a\u3055\u308c\u307e\u3059\u3002'
@@ -223,7 +284,8 @@ function App() {
 
   useEffect(() => {
     if (tab === 'comments' && !commentsLoaded) void loadComments()
-  }, [commentsLoaded, tab])
+    if (tab === 'payment-comments' && !paymentCommentsLoaded) void loadPaymentComments()
+  }, [commentsLoaded, paymentCommentsLoaded, tab])
 
   return (
     <main className="admin-shell">
@@ -235,7 +297,7 @@ function App() {
         <button
           className="admin-refresh"
           type="button"
-          onClick={() => void (tab === 'overview' ? loadStats() : loadComments())}
+          onClick={() => void (tab === 'overview' ? loadStats() : tab === 'comments' ? loadComments() : loadPaymentComments())}
           disabled={loading || commentsLoading || changingMaintenance}
         >
           {loading || commentsLoading ? '\u66f4\u65b0\u4e2d' : '\u66f4\u65b0'}
@@ -257,6 +319,13 @@ function App() {
             onClick={() => setTab('comments')}
           >
             {'\u30b3\u30e1\u30f3\u30c8'}
+          </button>
+          <button
+            className={tab === 'payment-comments' ? 'admin-tab selected' : 'admin-tab'}
+            type="button"
+            onClick={() => setTab('payment-comments')}
+          >
+            {'\u6c7a\u6e08\u30b3\u30e1\u30f3\u30c8'}
           </button>
         </nav>
         {error ? (
@@ -280,6 +349,32 @@ function App() {
               </ul>
             ) : (
               <p className="admin-comments-empty">{'\u30b3\u30e1\u30f3\u30c8\u306f\u307e\u3060\u3042\u308a\u307e\u305b\u3093\u3002'}</p>
+            )}
+          </section>
+        ) : tab === 'payment-comments' ? (
+          <section className="admin-comments" aria-label="\u6c7a\u6e08\u30fb\u8fd4\u91d1\u306b\u95a2\u3059\u308b\u30b3\u30e1\u30f3\u30c8">
+            {commentsLoading ? (
+              <p className="admin-comments-empty">{'\u8aad\u307f\u8fbc\u307f\u4e2d\u3067\u3059\u3002'}</p>
+            ) : paymentComments.length ? (
+              <ul className="admin-comment-list">
+                {paymentComments.map((comment) => (
+                  <li key={comment.id}>
+                    <div className="admin-comment-meta">
+                      <span>{formatCommentTime(comment.createdAt)}</span>
+                      <span>{'\u56fd: ' + formatCountry(comment.country)}</span>
+                      <span>{'IP: ' + comment.ipAddress}</span>
+                    </div>
+                    <p className="admin-comment-label">{'\u65e5\u672c\u8a9e\u8a33'}</p>
+                    <p>{comment.japaneseBody}</p>
+                    <p className="admin-comment-label">{'\u539f\u6587\uff08' + formatLanguage(comment.sourceLanguage) + '\uff09'}</p>
+                    <p>{comment.body}</p>
+                    <p className="admin-comment-label">{'\u8fd4\u4fe1\u5148\u30e1\u30fc\u30eb\u30a2\u30c9\u30ec\u30b9'}</p>
+                    <p>{comment.replyEmail || '\u672a\u5165\u529b'}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="admin-comments-empty">{'\u6c7a\u6e08\u30b3\u30e1\u30f3\u30c8\u306f\u307e\u3060\u3042\u308a\u307e\u305b\u3093\u3002'}</p>
             )}
           </section>
         ) : (

@@ -46,6 +46,10 @@ type CommentRow = {
   created_at: number
 }
 
+type PaymentCommentRow = CommentRow & {
+  reply_email: string | null
+}
+
 type AdminStats = {
   activeByCountry: Array<{ country: string; connections: number }>
   activeListeners: number
@@ -107,7 +111,10 @@ const BAN_RESET_MS = 30 * 24 * 60 * 60 * 1000
 const BAN_DURATIONS_MS = [3, 7, 14, 30].map((days) => days * 24 * 60 * 60 * 1000)
 const COMMENT_WINDOW_MS = 24 * 60 * 60 * 1000
 const MAX_COMMENTS_PER_IP_PER_DAY = 3
+const MAX_PAYMENT_COMMENTS_PER_IP_PER_DAY = 2
 const COMMENT_IP_RETENTION_MS = 90 * 24 * 60 * 60 * 1000
+const PAYMENT_COMMENT_RETENTION_MS = 180 * 24 * 60 * 60 * 1000
+const MAX_REPLY_EMAIL_LENGTH = 254
 
 const SAFETY_RULES = [
   {
@@ -170,6 +177,14 @@ function sanitizeComment(value: unknown) {
     .join('')
     .trim()
     .slice(0, MAX_COMMENT_LENGTH)
+}
+
+function sanitizeReplyEmail(value: unknown) {
+  return String(value ?? '').trim().toLowerCase().slice(0, MAX_REPLY_EMAIL_LENGTH)
+}
+
+function isValidReplyEmail(value: string) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i.test(value)
 }
 
 function getSafetyBlock(value: unknown) {
@@ -362,8 +377,8 @@ export default {
         return securedJson({ error: 'Admin access is required' }, { status: 401 }, true)
       }
 
-      if (url.pathname === '/api/stats' || url.pathname === '/api/maintenance' || url.pathname === '/api/comments') {
-        if (url.pathname === '/api/stats' || url.pathname === '/api/comments') {
+      if (url.pathname === '/api/stats' || url.pathname === '/api/maintenance' || url.pathname === '/api/comments' || url.pathname === '/api/payment-comments') {
+        if (url.pathname === '/api/stats' || url.pathname === '/api/comments' || url.pathname === '/api/payment-comments') {
           if (request.method !== 'GET') return securedText('Method not allowed', { status: 405 }, true)
         } else if (request.method !== 'POST' || !hasAllowedContentType(request) || !hasAllowedBodySize(request) || !isSameOriginRequest(request, url)) {
           return securedText('Invalid admin request', { status: 400 }, true)
@@ -374,7 +389,9 @@ export default {
             ? '/admin/stats'
             : url.pathname === '/api/maintenance'
               ? '/admin/maintenance'
-              : '/admin/comments'
+              : url.pathname === '/api/payment-comments'
+                ? '/admin/payment-comments'
+                : '/admin/comments'
         const id = env.ROOM.idFromName('global')
         return securedResponse(await env.ROOM.get(id).fetch(new Request(internalUrl, request)), true)
       }
@@ -409,6 +426,29 @@ export default {
           headers,
           body,
         }),
+      ))
+    }
+
+    if (url.pathname === '/api/payment-comment') {
+      if (request.method !== 'POST') return securedText('Method not allowed', { status: 405 })
+      if (!hasAllowedContentType(request) || !hasAllowedBodySize(request) || !isSameOriginRequest(request, url)) {
+        return securedText('Invalid payment comment request', { status: 400 })
+      }
+      if (await getMaintenanceMode(env)) {
+        return securedJson({ error: 'Maintenance in progress' }, { status: 503 })
+      }
+      const internalUrl = new URL(request.url)
+      internalUrl.pathname = '/payment-comment'
+      const headers = new Headers(request.headers)
+      headers.set('x-a-word-to-someone-client-ip', ipFromRequest(request))
+      headers.set('x-a-word-to-someone-country', countryFromRequest(request))
+      const body = await request.text()
+      if (new TextEncoder().encode(body).byteLength > MAX_HTTP_BODY_BYTES) {
+        return securedText('Request body too large', { status: 413 })
+      }
+      const id = env.ROOM.idFromName('global')
+      return securedResponse(await env.ROOM.get(id).fetch(
+        new Request(internalUrl, { method: request.method, headers, body }),
       ))
     }
 
@@ -503,9 +543,19 @@ export class AWordToSomeoneRoom extends DurableObject {
       return Response.json(this.getComments())
     }
 
+    if (url.pathname === '/admin/payment-comments') {
+      if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 })
+      return Response.json(this.getPaymentComments())
+    }
+
     if (url.pathname === '/comment') {
       if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 })
       return this.createComment(request)
+    }
+
+    if (url.pathname === '/payment-comment') {
+      if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 })
+      return this.createPaymentComment(request)
     }
 
     if (url.pathname === '/health') {
@@ -683,6 +733,16 @@ export class AWordToSomeoneRoom extends DurableObject {
       );
       CREATE INDEX IF NOT EXISTS comments_created_at ON comments(created_at);
       CREATE INDEX IF NOT EXISTS comments_ip_created_at ON comments(ip_address, created_at);
+      CREATE TABLE IF NOT EXISTS payment_comments (
+        id TEXT PRIMARY KEY,
+        body TEXT NOT NULL,
+        reply_email TEXT,
+        country TEXT NOT NULL,
+        ip_address TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS payment_comments_created_at ON payment_comments(created_at);
+      CREATE INDEX IF NOT EXISTS payment_comments_ip_created_at ON payment_comments(ip_address, created_at);
     `)
   }
 
@@ -750,6 +810,11 @@ export class AWordToSomeoneRoom extends DurableObject {
     this.ctx.storage.sql.exec('DELETE FROM ban_reports WHERE created_at < ?', now - 24 * 60 * 60 * 1000)
     this.ctx.storage.sql.exec(
       "UPDATE comments SET ip_address = 'expired' WHERE created_at < ? AND ip_address != 'expired'",
+      now - COMMENT_IP_RETENTION_MS,
+    )
+    this.ctx.storage.sql.exec('DELETE FROM payment_comments WHERE created_at < ?', now - PAYMENT_COMMENT_RETENTION_MS)
+    this.ctx.storage.sql.exec(
+      "UPDATE payment_comments SET ip_address = 'expired' WHERE created_at < ? AND ip_address != 'expired'",
       now - COMMENT_IP_RETENTION_MS,
     )
   }
@@ -912,6 +977,62 @@ export class AWordToSomeoneRoom extends DurableObject {
       'INSERT INTO comments (id, body, country, ip_address, created_at) VALUES (?, ?, ?, ?, ?)',
       createId(),
       text,
+      request.headers.get('x-a-word-to-someone-country') || countryFromRequest(request),
+      ip,
+      now,
+    )
+    return Response.json({ ok: true })
+  }
+
+  private getPaymentComments() {
+    this.cleanupTransientData(Date.now())
+    return sqlRows<PaymentCommentRow>(
+      this.ctx.storage.sql.exec(
+        'SELECT id, body, reply_email, country, ip_address, created_at FROM payment_comments ORDER BY created_at DESC LIMIT 200',
+      ),
+    ).map((comment) => ({
+      id: comment.id,
+      body: comment.body,
+      replyEmail: comment.reply_email,
+      country: comment.country,
+      ipAddress: comment.ip_address,
+      createdAt: Number(comment.created_at),
+    }))
+  }
+
+  private async createPaymentComment(request: Request) {
+    const body = (await request.json().catch(() => null)) as { text?: unknown; replyEmail?: unknown } | null
+    const text = sanitizeComment(body?.text)
+    const replyEmail = sanitizeReplyEmail(body?.replyEmail)
+    if (!text) return Response.json({ error: 'Payment comment is empty' }, { status: 400 })
+
+    const safetyBlock = getSafetyBlock(text)
+    if (safetyBlock) return Response.json({ error: safetyBlock.message }, { status: 400 })
+    if (replyEmail && !isValidReplyEmail(replyEmail)) {
+      return Response.json({ error: 'Reply email is invalid' }, { status: 400 })
+    }
+
+    const now = Date.now()
+    this.cleanupTransientData(now)
+    const ip = request.headers.get('x-a-word-to-someone-client-ip') || ipFromRequest(request)
+    const recentCount = Number(
+      sqlRows<{ count: number }>(
+        this.ctx.storage.sql.exec(
+          'SELECT COUNT(*) AS count FROM payment_comments WHERE ip_address = ? AND created_at >= ?',
+          ip,
+          now - COMMENT_WINDOW_MS,
+        ),
+      )[0]?.count ?? 0,
+    )
+    if (recentCount >= MAX_PAYMENT_COMMENTS_PER_IP_PER_DAY) {
+      return Response.json({ error: 'Payment comment limit reached' }, { status: 429 })
+    }
+
+    this.ctx.storage.sql.exec(
+      'INSERT INTO payment_comments (id, body, reply_email, country, ip_address, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      createId(),
+      text,
+      replyEmail || null,
       request.headers.get('x-a-word-to-someone-country') || countryFromRequest(request),
       ip,
       now,

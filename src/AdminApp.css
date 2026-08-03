@@ -70,6 +70,13 @@
   white-space: pre-wrap;
 }
 
+.admin-comment-list .admin-comment-label {
+  margin-top: 18px;
+  color: #697069;
+  font-size: 12px;
+  font-weight: 700;
+}
+
 .admin-comments-empty {
   min-height: 160px;
   display: grid;

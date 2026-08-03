@@ -649,6 +649,33 @@ textarea:focus-visible {
   background: #202020;
 }
 
+.reply-email-label {
+  color: #c6c6bf;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.reply-email-input {
+  width: 100%;
+  min-height: 42px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 1px solid #3a3a3a;
+  border-radius: 6px;
+  color: #f7f7f2;
+  background: #202020;
+  font: inherit;
+}
+
+.reply-email-input:focus-visible {
+  outline: 3px solid rgba(255, 255, 255, 0.22);
+  outline-offset: 2px;
+}
+
+.support-icon {
+  font-size: 18px;
+}
+
 .comment-disclosure,
 .comment-status {
   margin: 0;
