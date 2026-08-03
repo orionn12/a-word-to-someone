@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { HeartHandshake, Mail, ShieldCheck } from 'lucide-react'
+import { Heart, HeartHandshake, Mail, ShieldCheck } from 'lucide-react'
 import './App.css'
 
 type BridgeWord = {
@@ -370,8 +370,12 @@ function inferLanguage(value: string) {
   if (/[\u3040-\u30ff]/.test(value)) return 'ja'
   if (/[\uac00-\ud7af]/.test(value)) return 'ko'
   if (/[\u4e00-\u9fff]/.test(value)) return 'zh'
-  if (/[а-яё]/i.test(value)) return 'ru'
-  if (/[ぁ-んァ-ン]/.test(value)) return 'ja'
+  if (/[\u0400-\u052f]/.test(value)) return 'ru'
+  if (/[\u0600-\u06ff]/.test(value)) return 'ar'
+  if (/[\u0900-\u097f]/.test(value)) return 'hi'
+  if (/[\u0e00-\u0e7f]/.test(value)) return 'th'
+  if (/[\u0590-\u05ff]/.test(value)) return 'he'
+  if (/[\u0370-\u03ff]/.test(value)) return 'el'
   return 'en'
 }
 
@@ -605,7 +609,14 @@ function App() {
     })
 
     socket.addEventListener('message', (event) => {
-      const payload = JSON.parse(event.data) as ServerPayload
+      let payload: ServerPayload
+      try {
+        const parsed = JSON.parse(String(event.data))
+        if (!parsed || typeof parsed !== 'object' || !('type' in parsed)) return
+        payload = parsed as ServerPayload
+      } catch {
+        return
+      }
       if (payload.type === 'state') {
         setSenderLikes(payload.profile.likes)
         if (payload.words.length) {
@@ -1204,7 +1215,7 @@ function App() {
                     title={feedbackByWord[word.id] === 'like' ? ui.likeSent : ui.like}
                     aria-label={feedbackByWord[word.id] === 'like' ? ui.likeSent : ui.like}
                   >
-                    <span className="feedback-heart" aria-hidden="true">♥</span>
+                    <Heart className="feedback-heart" aria-hidden="true" fill="currentColor" />
                   </button>
                   <button
                     className={feedbackByWord[word.id] === 'ban' ? 'feedback-button selected danger' : 'feedback-button danger'}

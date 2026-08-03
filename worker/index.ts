@@ -217,7 +217,9 @@ function isBridgePayload(value: unknown): value is IncomingPayload {
 }
 
 function countryFromRequest(request: Request) {
-  return request.headers.get('cf-ipcountry') || 'unknown'
+  const country = request.cf?.country
+  if (typeof country === 'string' && country.trim()) return country.trim().toUpperCase()
+  return request.headers.get('cf-ipcountry')?.trim().toUpperCase() || 'unknown'
 }
 
 function jstDay(timestamp: number) {

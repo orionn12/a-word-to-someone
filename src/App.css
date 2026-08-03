@@ -564,8 +564,7 @@ textarea:focus-visible {
   }
 }
 
-.sender-heart,
-.feedback-heart {
+.sender-heart {
   display: inline-block;
   color: #e64d54;
   font-size: 0;
@@ -575,9 +574,18 @@ textarea:focus-visible {
 }
 
 .sender-heart::after,
-.feedback-heart::after {
+.sender-heart::after {
   content: '\2665';
   font-size: 21px;
+}
+
+.feedback-heart {
+  width: 21px;
+  height: 21px;
+  color: #e64d54;
+  stroke-width: 2.4;
+  transform: scaleX(1.16) scaleY(1.1);
+  transform-origin: center;
 }
 
 .feedback-button:disabled .feedback-heart {
