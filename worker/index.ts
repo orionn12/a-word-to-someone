@@ -101,7 +101,15 @@ const ADMIN_HOST = 'admin.a-word-to-someone.studio-orionn.com'
 const ACCESS_KEY_CACHE_MS = 60 * 60 * 1000
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000
 let accessKeyCache: { keys: AccessKey[]; fetchedAt: number } | null = null
-const MAINTENANCE_PAGE = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>A Word to Someone</title><style>body{margin:0;min-height:100svh;display:grid;place-items:center;background:#050505;color:#f4f4f1;font-family:system-ui,sans-serif;text-align:center}main{padding:24px}h1{margin:0;font-size:32px}p{margin:12px 0 0;color:#aaa9a4}</style></head><body><main><h1>ただいまメンテナンス中です</h1><p>しばらくしてから、もう一度お試しください。</p></main></body></html>`
+function maintenancePage(request: Request) {
+  const acceptsJapanese = /^ja(?:[-,;]|$)/.test(request.headers.get('accept-language')?.trim().toLowerCase() || '')
+  const language = acceptsJapanese ? 'ja' : 'en'
+  const title = acceptsJapanese ? 'メンテナンス中' : 'Maintenance in progress'
+  const heading = acceptsJapanese ? 'ただいまメンテナンス中です' : 'Maintenance in progress'
+  const message = acceptsJapanese ? 'しばらくしてから、もう一度お試しください。' : 'Please try again a little later.'
+
+  return `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>body{margin:0;min-height:100svh;display:grid;place-items:center;background:#050505;color:#f4f4f1;font-family:system-ui,sans-serif;text-align:center}main{padding:24px}h1{margin:0;font-size:32px}p{margin:12px 0 0;color:#aaa9a4}</style></head><body><main><h1>${heading}</h1><p>${message}</p></main></body></html>`
+}
 
 type IncomingPayload =
   | { type: 'presence'; active: boolean }
@@ -595,7 +603,7 @@ export default {
       if (url.pathname === '/ws') {
         return securedText('Maintenance in progress', { status: 503 })
       }
-      return securedText(MAINTENANCE_PAGE, {
+      return securedText(maintenancePage(request), {
         status: 503,
         headers: { 'content-type': 'text/html; charset=UTF-8', 'cache-control': 'no-store' },
       })

@@ -619,12 +619,14 @@ function App() {
       }
       if (payload.type === 'state') {
         setSenderLikes(payload.profile.likes)
-        if (payload.words.length) {
-          setWords((current) => [...current, ...payload.words].slice(-MAX_LOCAL_WORDS))
-        }
+        setWords(payload.words.slice(-MAX_LOCAL_WORDS))
       }
       if (payload.type === 'word') {
-        setWords((current) => [...current, payload.word].slice(-MAX_LOCAL_WORDS))
+        setWords((current) =>
+          current.some((word) => word.id === payload.word.id)
+            ? current
+            : [...current, payload.word].slice(-MAX_LOCAL_WORDS),
+        )
       }
       if (payload.type === 'posted') {
         setSenderLikes(payload.profile.likes)
