@@ -175,6 +175,7 @@ const TEXT_JA = {
   maintenanceEyebrow: '\u30e1\u30f3\u30c6\u30ca\u30f3\u30b9\u4e2d',
   maintenanceTitle: '\u305f\u3060\u3044\u307e\u5229\u7528\u3067\u304d\u307e\u305b\u3093',
   maintenanceBody: '\u3057\u3070\u3089\u304f\u3057\u3066\u304b\u3089\u3001\u3082\u3046\u4e00\u5ea6\u304a\u8a66\u3057\u304f\u3060\u3055\u3044\u3002',
+  maintenanceRetry: '\u518d\u8aad\u307f\u8fbc\u307f',
   privacyTitle: '\u30d7\u30e9\u30a4\u30d0\u30b7\u30fc\u30dd\u30ea\u30b7\u30fc',
   commentTitle: '\u5236\u4f5c\u8005\u3078\u30b3\u30e1\u30f3\u30c8',
   commentPlaceholder: '\u30b3\u30e1\u30f3\u30c8\u3092\u66f8\u304f',
@@ -252,6 +253,7 @@ const TEXT_EN: UiText = {
   maintenanceEyebrow: 'Maintenance',
   maintenanceTitle: 'Temporarily unavailable',
   maintenanceBody: 'Please try again a little later.',
+  maintenanceRetry: 'Reload',
   privacyTitle: 'Privacy policy',
   commentTitle: 'Message to the creator',
   commentPlaceholder: 'Write a message',
@@ -480,14 +482,12 @@ function toSpeechLocale(language: string) {
 }
 
 function wsUrl() {
-  const isDev = location.port === '5173'
   const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
-  const host = isDev ? 'localhost:4173' : location.host
-  return `${protocol}//${host}/ws`
+  return `${protocol}//${location.host}/ws`
 }
 
 function apiUrl(path: string) {
-  return location.port === '5173' ? `http://localhost:4173${path}` : path
+  return path
 }
 
 function getSafetyBlock(value: string) {
@@ -549,6 +549,11 @@ function App() {
   const spokenIdsRef = useRef(new Set<string>())
   const prevVoicePlaybackRef = useRef(voicePlayback)
   const idleTimerRef = useRef<number | null>(null)
+  const reconnectTimerRef = useRef<number | null>(null)
+  const intentionalCloseRef = useRef(false)
+  const pausedRef = useRef(paused)
+  const secondaryTabRef = useRef(secondaryTab)
+  const maintenanceRef = useRef(maintenance)
   const tabIdRef = useRef(crypto.randomUUID())
 
   const targetLanguage = useMemo(getTargetLanguage, [])
@@ -557,6 +562,18 @@ function App() {
   const safetyBlock = getSafetyBlock(text)
   const hasWords = displayWords.length > 0
   const inactive = paused || secondaryTab || maintenance
+
+  useEffect(() => {
+    pausedRef.current = paused
+  }, [paused])
+
+  useEffect(() => {
+    secondaryTabRef.current = secondaryTab
+  }, [secondaryTab])
+
+  useEffect(() => {
+    maintenanceRef.current = maintenance
+  }, [maintenance])
 
   useEffect(() => {
     let cancelled = false
@@ -573,84 +590,126 @@ function App() {
     }
   }, [targetLanguage])
 
-  function disconnect() {
-    socketRef.current?.close()
+  function clearReconnectTimer() {
+    if (reconnectTimerRef.current) {
+      window.clearTimeout(reconnectTimerRef.current)
+      reconnectTimerRef.current = null
+    }
+  }
+
+  function clearIdleTimer() {
+    if (idleTimerRef.current) {
+      window.clearTimeout(idleTimerRef.current)
+      idleTimerRef.current = null
+    }
+  }
+
+  function disconnect(intentional = true) {
+    intentionalCloseRef.current = intentional
+    clearReconnectTimer()
+    const socket = socketRef.current
     socketRef.current = null
+    if (socket && socket.readyState < WebSocket.CLOSING) socket.close()
     setConnected(false)
   }
 
   function pauseForIdle() {
+    pausedRef.current = true
     setPaused(true)
-    disconnect()
-  }
-
-  function resetIdleTimer() {
-    if (inactive) return
-    scheduleIdleTimer()
+    clearIdleTimer()
+    disconnect(true)
   }
 
   function scheduleIdleTimer() {
-    if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current)
+    clearIdleTimer()
+    if (pausedRef.current || secondaryTabRef.current || maintenanceRef.current) return
     idleTimerRef.current = window.setTimeout(pauseForIdle, getIdleTimeoutMs())
   }
 
-  function connect() {
-    if (secondaryTab || paused || maintenance) return
-    if (socketRef.current?.readyState === WebSocket.OPEN) return
+  function resetIdleTimer() {
+    if (pausedRef.current || secondaryTabRef.current || maintenanceRef.current) return
+    scheduleIdleTimer()
+  }
 
+  function handleSocketMessage(event: MessageEvent) {
+    let payload: ServerPayload
+    try {
+      const parsed = JSON.parse(String(event.data))
+      if (!parsed || typeof parsed !== 'object' || !('type' in parsed)) return
+      payload = parsed as ServerPayload
+    } catch {
+      return
+    }
+    if (payload.type === 'state') {
+      setSenderLikes(payload.profile.likes)
+      setWords(payload.words.slice(-MAX_LOCAL_WORDS))
+    }
+    if (payload.type === 'word') {
+      setWords((current) =>
+        current.some((word) => word.id === payload.word.id)
+          ? current
+          : [...current, payload.word].slice(-MAX_LOCAL_WORDS),
+      )
+    }
+    if (payload.type === 'posted') {
+      setSenderLikes(payload.profile.likes)
+    }
+    if (payload.type === 'feedback') {
+      setFeedbackByWord((current) => ({ ...current, [payload.wordId]: payload.action }))
+    }
+    if (payload.type === 'maintenance') {
+      maintenanceRef.current = true
+      setMaintenance(true)
+      setWords([])
+      setDisplayWords([])
+      setShowOriginalByWord({})
+    }
+    if (payload.type === 'error') {
+      setError(payload.message)
+    }
+  }
+
+  function connect() {
+    if (secondaryTabRef.current || pausedRef.current || maintenanceRef.current) return
+    const current = socketRef.current
+    if (current && (current.readyState === WebSocket.OPEN || current.readyState === WebSocket.CONNECTING)) return
+
+    clearReconnectTimer()
+    intentionalCloseRef.current = false
     const socket = new WebSocket(wsUrl())
     socketRef.current = socket
 
     socket.addEventListener('open', () => {
+      if (socketRef.current !== socket) return
       setConnected(true)
       setError('')
       socket.send(JSON.stringify({ type: 'presence', active: true }))
     })
 
     socket.addEventListener('close', () => {
+      if (socketRef.current === socket) socketRef.current = null
       setConnected(false)
-    })
-
-    socket.addEventListener('message', (event) => {
-      let payload: ServerPayload
-      try {
-        const parsed = JSON.parse(String(event.data))
-        if (!parsed || typeof parsed !== 'object' || !('type' in parsed)) return
-        payload = parsed as ServerPayload
-      } catch {
+      if (
+        intentionalCloseRef.current ||
+        pausedRef.current ||
+        secondaryTabRef.current ||
+        maintenanceRef.current
+      ) {
         return
       }
-      if (payload.type === 'state') {
-        setSenderLikes(payload.profile.likes)
-        setWords(payload.words.slice(-MAX_LOCAL_WORDS))
-      }
-      if (payload.type === 'word') {
-        setWords((current) =>
-          current.some((word) => word.id === payload.word.id)
-            ? current
-            : [...current, payload.word].slice(-MAX_LOCAL_WORDS),
-        )
-      }
-      if (payload.type === 'posted') {
-        setSenderLikes(payload.profile.likes)
-      }
-      if (payload.type === 'feedback') {
-        setFeedbackByWord((current) => ({ ...current, [payload.wordId]: payload.action }))
-      }
-      if (payload.type === 'maintenance') {
-        setMaintenance(true)
-        setWords([])
-        setDisplayWords([])
-        setShowOriginalByWord({})
-      }
-      if (payload.type === 'error') {
-        setError(payload.message)
-      }
+      reconnectTimerRef.current = window.setTimeout(() => {
+        reconnectTimerRef.current = null
+        connect()
+      }, 1500)
     })
+
+    socket.addEventListener('message', handleSocketMessage)
   }
 
   function becomePrimaryTab() {
     writeActiveTab(tabIdRef.current)
+    secondaryTabRef.current = false
+    pausedRef.current = false
     setSecondaryTab(false)
     setPaused(false)
     connect()
@@ -658,9 +717,12 @@ function App() {
   }
 
   function becomeSecondaryTab() {
+    secondaryTabRef.current = true
+    pausedRef.current = false
     setSecondaryTab(true)
     setPaused(false)
-    disconnect()
+    clearIdleTimer()
+    disconnect(true)
   }
 
   useEffect(() => {
@@ -674,11 +736,12 @@ function App() {
 
     const heartbeat = window.setInterval(() => {
       const activeTab = readActiveTab()
-      if (activeTab?.id === tabIdRef.current && !paused) {
+      if (activeTab?.id === tabIdRef.current) {
+        // Keep ownership while idle-paused so another tab does not steal the session.
         writeActiveTab(tabIdRef.current)
         return
       }
-      if (secondaryTab && isActiveTabStale()) {
+      if (secondaryTabRef.current && isActiveTabStale()) {
         becomePrimaryTab()
       }
     }, HEARTBEAT_MS)
@@ -695,11 +758,12 @@ function App() {
     return () => {
       window.clearInterval(heartbeat)
       window.removeEventListener('storage', onStorage)
-      if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current)
-      disconnect()
+      clearIdleTimer()
+      clearReconnectTimer()
+      disconnect(true)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paused, secondaryTab])
+  }, [])
 
   useEffect(() => {
     const tabId = tabIdRef.current
@@ -711,9 +775,14 @@ function App() {
   }, [])
 
   useEffect(() => {
-    const wakeEvents = ['pointerdown', 'pointermove', 'keydown', 'scroll', 'touchstart']
+    const wakeEvents = ['pointerdown', 'pointermove', 'keydown', 'scroll', 'touchstart'] as const
+
+    function onActivity() {
+      resetIdleTimer()
+    }
+
     for (const eventName of wakeEvents) {
-      window.addEventListener(eventName, resetIdleTimer, { passive: true })
+      window.addEventListener(eventName, onActivity, { passive: true })
     }
 
     function onVisibilityChange() {
@@ -723,12 +792,12 @@ function App() {
 
     return () => {
       for (const eventName of wakeEvents) {
-        window.removeEventListener(eventName, resetIdleTimer)
+        window.removeEventListener(eventName, onActivity)
       }
       document.removeEventListener('visibilitychange', onVisibilityChange)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inactive, paused, secondaryTab, maintenance])
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -1071,15 +1140,18 @@ function App() {
         </section>
       )}
 
-     {maintenance && (
-       <section className="idle-modal" aria-labelledby="maintenance-title" role="dialog" aria-modal="true">
-         <div>
+      {maintenance && (
+        <section className="idle-modal" aria-labelledby="maintenance-title" role="dialog" aria-modal="true">
+          <div>
             <p className="eyebrow">{ui.maintenanceEyebrow}</p>
             <h2 id="maintenance-title">{ui.maintenanceTitle}</h2>
             <p>{ui.maintenanceBody}</p>
-         </div>
-       </section>
-     )}
+            <button type="button" onClick={() => location.reload()}>
+              {ui.maintenanceRetry}
+            </button>
+          </div>
+        </section>
+      )}
 
       {dialog === 'privacy' && (
         <section className="dialog-backdrop" role="dialog" aria-modal="true" aria-labelledby="privacy-title">

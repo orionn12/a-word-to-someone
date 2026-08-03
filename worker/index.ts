@@ -1284,7 +1284,7 @@ export class AWordToSomeoneRoom extends DurableObject {
       return
     }
 
-    const safetyBlock = getSafetyBlock(payload.text)
+    const safetyBlock = getSafetyBlock(text) || getSafetyBlock(payload.text)
     if (safetyBlock) {
       this.sendError(ws, safetyBlock.code, safetyBlock.message)
       return
@@ -1440,6 +1440,12 @@ export class AWordToSomeoneRoom extends DurableObject {
         delivery.sender_key,
       )
       this.send(ws, { type: 'feedback', wordId, action: 'like' })
+      const likes = Number(this.getSenderState(delivery.sender_key).likes)
+      for (const [recipient, candidate] of this.clients) {
+        if (candidate.visitorKey === delivery.sender_key) {
+          this.send(recipient, { type: 'posted', profile: { likes } })
+        }
+      }
       return
     }
 

@@ -66,14 +66,15 @@ const CARDS: StatCard[] = [
 ]
 
 function formatStatValue(stats: AdminStats, value: StatCard['value']) {
+  const amount = Number(stats[value] ?? 0)
   if (value === 'supportTotalJpy') {
     return new Intl.NumberFormat('ja-JP', {
       style: 'currency',
       currency: 'JPY',
       maximumFractionDigits: 0,
-    }).format(stats[value])
+    }).format(amount)
   }
-  return String(stats[value])
+  return String(amount)
 }
 
 function formatTime(timestamp: number) {
@@ -151,6 +152,10 @@ function formatCommentTime(timestamp: number) {
   }).format(timestamp)
 }
 
+function apiUrl(path: string) {
+  return path
+}
+
 function DailyChart({
   data,
   metric,
@@ -213,7 +218,7 @@ function App() {
     setLoading(true)
     setError('')
     try {
-      const response = await fetch('/api/stats', { credentials: 'same-origin' })
+      const response = await fetch(apiUrl('/api/stats'), { credentials: 'same-origin' })
       if (response.status === 401) throw new Error('Cloudflare Access\u3078\u306e\u30b5\u30a4\u30f3\u30a4\u30f3\u304c\u5fc5\u8981\u3067\u3059\u3002')
       if (response.status === 503) throw new Error('Cloudflare Access\u306e\u78ba\u8a8d\u8a2d\u5b9a\u3092\u5f85\u3063\u3066\u3044\u307e\u3059\u3002')
       if (!response.ok) throw new Error('\u30b9\u30c6\u30fc\u30bf\u30b9\u3092\u53d6\u5f97\u3067\u304d\u307e\u305b\u3093\u3067\u3057\u305f\u3002')
@@ -229,7 +234,7 @@ function App() {
     setCommentsLoading(true)
     setError('')
     try {
-      const response = await fetch('/api/comments', { credentials: 'same-origin' })
+      const response = await fetch(apiUrl('/api/comments'), { credentials: 'same-origin' })
       if (response.status === 401) throw new Error('Cloudflare Access\u3078\u306e\u30b5\u30a4\u30f3\u30a4\u30f3\u304c\u5fc5\u8981\u3067\u3059\u3002')
       if (!response.ok) throw new Error('\u30b3\u30e1\u30f3\u30c8\u3092\u53d6\u5f97\u3067\u304d\u307e\u305b\u3093\u3067\u3057\u305f\u3002')
       const rows = (await response.json()) as CreatorComment[]
@@ -252,7 +257,7 @@ function App() {
     setCommentsLoading(true)
     setError('')
     try {
-      const response = await fetch('/api/payment-comments', { credentials: 'same-origin' })
+      const response = await fetch(apiUrl('/api/payment-comments'), { credentials: 'same-origin' })
       if (response.status === 401) throw new Error('Cloudflare Access\u3078\u306e\u30b5\u30a4\u30f3\u30a4\u30f3\u304c\u5fc5\u8981\u3067\u3059\u3002')
       if (!response.ok) throw new Error('\u6c7a\u6e08\u30b3\u30e1\u30f3\u30c8\u3092\u53d6\u5f97\u3067\u304d\u307e\u305b\u3093\u3067\u3057\u305f\u3002')
       const rows = (await response.json()) as PaymentComment[]
@@ -278,7 +283,7 @@ function App() {
     setChangingMaintenance(true)
     setError('')
     try {
-      const response = await fetch('/api/maintenance', {
+      const response = await fetch(apiUrl('/api/maintenance'), {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'content-type': 'application/json' },

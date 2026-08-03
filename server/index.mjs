@@ -44,10 +44,40 @@ let postActivity = []
 let maintenanceMode = false
 const dailyMetrics = new Map()
 const comments = []
+const paymentComments = []
+const supportPayments = []
 const postRateEvents = new Map()
+const MAX_PAYMENT_COMMENTS_PER_IP_PER_DAY = 2
+const PAYMENT_COMMENT_RETENTION_MS = 180 * 24 * 60 * 60 * 1000
+const MAX_REPLY_EMAIL_LENGTH = 254
+const REPLY_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i
 
 function isAllowedDevelopmentOrigin(origin) {
   return !origin || origin === `http://localhost:${PORT}` || origin === 'http://localhost:5173' || origin === 'http://127.0.0.1:5173'
+}
+
+function sanitizeComment(value) {
+  return String(value ?? '')
+    .replace(/\r\n?/g, '\n')
+    .split('')
+    .filter((char) => char.charCodeAt(0) >= 32 || char === '\n')
+    .join('')
+    .trim()
+    .slice(0, MAX_COMMENT_LENGTH)
+}
+
+function sanitizeReplyEmail(value) {
+  return String(value ?? '').trim().toLowerCase().slice(0, MAX_REPLY_EMAIL_LENGTH)
+}
+
+function clientIp(req) {
+  return String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? 'local-development')
+    .split(',')[0]
+    .trim()
+}
+
+function clientCountry(req) {
+  return String(req.headers['cf-ipcountry'] ?? 'unknown')
 }
 
 function isSensitivePath(pathname) {
@@ -61,7 +91,7 @@ function isSensitivePath(pathname) {
 app.disable('x-powered-by')
 app.use((req, res, next) => {
   res.set({
-    'content-security-policy': "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self'; connect-src 'self' ws://localhost:4173",
+    'content-security-policy': "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self'; connect-src 'self' ws: wss:",
     'cross-origin-embedder-policy': 'require-corp',
     'cross-origin-opener-policy': 'same-origin',
     'cross-origin-resource-policy': 'same-origin',
@@ -83,6 +113,7 @@ app.use((error, _req, res, next) => {
 app.use((req, res, next) => {
   if (!maintenanceMode || req.path === '/api/maintenance') return next()
   if (req.path === '/health') return res.json({ ok: true, maintenance: true })
+  if (req.path.startsWith('/api/')) return res.status(503).json({ error: 'Maintenance in progress' })
   return res
     .status(503)
     .type('html')
@@ -135,6 +166,8 @@ app.get('/api/stats', (_req, res) => {
     postsLastFiveMinutes: postActivity.length,
     queuedWords: words.length,
     reportsLast24Hours: banReports.length,
+    supportPaymentCount: supportPayments.length,
+    supportTotalJpy: supportPayments.reduce((total, payment) => total + payment.amount, 0),
     updatedAt: now,
   })
 })
@@ -147,30 +180,69 @@ app.get('/api/comments', (_req, res) => {
   res.json([...comments].sort((left, right) => right.createdAt - left.createdAt).slice(0, 200))
 })
 
+app.get('/api/payment-comments', (_req, res) => {
+  const now = Date.now()
+  for (let index = paymentComments.length - 1; index >= 0; index -= 1) {
+    if (paymentComments[index].createdAt < now - PAYMENT_COMMENT_RETENTION_MS) {
+      paymentComments.splice(index, 1)
+      continue
+    }
+    if (paymentComments[index].createdAt < now - COMMENT_IP_RETENTION_MS) {
+      paymentComments[index].ipAddress = 'expired'
+    }
+  }
+  res.json([...paymentComments].sort((left, right) => right.createdAt - left.createdAt).slice(0, 200))
+})
+
 app.post('/api/comment', (req, res) => {
   if (!isAllowedDevelopmentOrigin(req.headers.origin)) return res.status(403).json({ error: 'Comment origin is not allowed' })
-  const text = String(req.body?.text ?? '')
-    .replace(/\r\n?/g, '\n')
-    .split('')
-    .filter((char) => char.charCodeAt(0) >= 32 || char === '\n')
-    .join('')
-    .trim()
-    .slice(0, MAX_COMMENT_LENGTH)
+  const text = sanitizeComment(req.body?.text)
   const safetyBlock = getSafetyBlock(text)
   if (!text) return res.status(400).json({ error: 'Comment is empty' })
   if (safetyBlock) return res.status(400).json({ error: safetyBlock.message })
 
   const now = Date.now()
-  const ipAddress = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? 'local-development')
-    .split(',')[0]
-    .trim()
+  const ipAddress = clientIp(req)
   const count = comments.filter((comment) => comment.ipAddress === ipAddress && comment.createdAt >= now - COMMENT_WINDOW_MS).length
   if (count >= MAX_COMMENTS_PER_IP_PER_DAY) return res.status(429).json({ error: 'Comment limit reached' })
 
   comments.push({
     id: randomUUID(),
     body: text,
-    country: String(req.headers['cf-ipcountry'] ?? 'unknown'),
+    country: clientCountry(req),
+    ipAddress,
+    createdAt: now,
+  })
+  res.json({ ok: true })
+})
+
+app.post('/api/payment-comment', (req, res) => {
+  if (!isAllowedDevelopmentOrigin(req.headers.origin)) {
+    return res.status(403).json({ error: 'Payment comment origin is not allowed' })
+  }
+  const text = sanitizeComment(req.body?.text)
+  const replyEmail = sanitizeReplyEmail(req.body?.replyEmail)
+  const safetyBlock = getSafetyBlock(text)
+  if (!text) return res.status(400).json({ error: 'Payment comment is empty' })
+  if (safetyBlock) return res.status(400).json({ error: safetyBlock.message })
+  if (replyEmail && !REPLY_EMAIL_PATTERN.test(replyEmail)) {
+    return res.status(400).json({ error: 'Reply email is invalid' })
+  }
+
+  const now = Date.now()
+  const ipAddress = clientIp(req)
+  const count = paymentComments.filter(
+    (comment) => comment.ipAddress === ipAddress && comment.createdAt >= now - COMMENT_WINDOW_MS,
+  ).length
+  if (count >= MAX_PAYMENT_COMMENTS_PER_IP_PER_DAY) {
+    return res.status(429).json({ error: 'Payment comment limit reached' })
+  }
+
+  paymentComments.push({
+    id: randomUUID(),
+    body: text,
+    replyEmail: replyEmail || null,
+    country: clientCountry(req),
     ipAddress,
     createdAt: now,
   })
@@ -392,8 +464,14 @@ wss.on('connection', (ws, req) => {
       }
       if (action === 'like') {
         delivery.action = 'like'
-        getSenderState(delivery.senderKey).likes += 1
+        const senderState = getSenderState(delivery.senderKey)
+        senderState.likes += 1
         send(ws, { type: 'feedback', wordId: payload.wordId, action })
+        for (const [recipient, candidate] of clients) {
+          if (candidate.visitorKey === delivery.senderKey) {
+            send(recipient, { type: 'posted', profile: { likes: senderState.likes } })
+          }
+        }
         return
       }
 
@@ -439,7 +517,7 @@ wss.on('connection', (ws, req) => {
       return
     }
     const text = sanitizeText(payload.text)
-    const safetyBlock = getSafetyBlock(payload.text)
+    const safetyBlock = getSafetyBlock(text) || getSafetyBlock(payload.text)
     if (!text) {
       sendError(ws, 'empty_text', '送信する前に言葉を入力してください。')
       return
