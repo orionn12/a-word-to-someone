@@ -179,6 +179,7 @@ const PRIVACY_POLICY_JA = [
   '\u30cf\u30fc\u30c8\u3001\u7981\u6b62\u8a2d\u5b9a\u3001\u63a5\u7d9a\u72b6\u6cc1\u306f\u30b5\u30fc\u30d3\u30b9\u306e\u5b89\u5168\u3068\u904b\u55b6\u306e\u305f\u3081\u306b\u96c6\u8a08\u3057\u307e\u3059\u3002\u7981\u6b62\u8a2d\u5b9a\u306f\u4e0d\u6b63\u5229\u7528\u9632\u6b62\u306e\u305f\u3081\u306e\u81ea\u52d5\u7684\u306a\u5229\u7528\u5236\u9650\u306b\u4f7f\u7528\u3057\u307e\u3059\u3002',
   '\u5236\u4f5c\u8005\u3078\u306e\u901a\u5e38\u30b3\u30e1\u30f3\u30c8\u3067\u306f\u3001\u30b3\u30e1\u30f3\u30c8\u672c\u6587\u3001\u56fd\u30fb\u5730\u57df\u3001\u63a5\u7d9a\u5143IP\u30a2\u30c9\u30ec\u30b9\u3001\u9001\u4fe1\u6642\u523b\u3092\u3001\u4e0d\u6b63\u5229\u7528\u5bfe\u5fdc\u3068\u904b\u55b6\u6539\u5584\u306e\u305f\u3081\u306b\u4fdd\u5b58\u3057\u307e\u3059\u3002\u8fd4\u4fe1\u306f\u884c\u308f\u305a\u3001\u30e1\u30fc\u30eb\u30a2\u30c9\u30ec\u30b9\u3082\u53d6\u5f97\u3057\u307e\u305b\u3093\u3002IP\u30a2\u30c9\u30ec\u30b9\u306f\u9001\u4fe1\u304b\u308990\u65e5\u5f8c\u306b\u7ba1\u7406\u753b\u9762\u304b\u3089\u9664\u5916\u3055\u308c\u307e\u3059\u3002',
   '\u6c7a\u6e08\u30fb\u8fd4\u91d1\u306b\u95a2\u3059\u308b\u30b3\u30e1\u30f3\u30c8\u3067\u306f\u3001\u30b3\u30e1\u30f3\u30c8\u672c\u6587\u3001\u56fd\u30fb\u5730\u57df\u3001\u63a5\u7d9a\u5143IP\u30a2\u30c9\u30ec\u30b9\u3001\u9001\u4fe1\u6642\u523b\u3068\u3001\u4efb\u610f\u3067\u5165\u529b\u3055\u308c\u305f\u8fd4\u4fe1\u5148\u30e1\u30fc\u30eb\u30a2\u30c9\u30ec\u30b9\u3092\u3001\u6c7a\u6e08\u30b5\u30dd\u30fc\u30c8\u306e\u305f\u3081\u306b\u6700\u59276\u304b\u6708\u4fdd\u5b58\u3057\u307e\u3059\u3002IP\u30a2\u30c9\u30ec\u30b9\u306f\u9001\u4fe1\u304b\u308990\u65e5\u5f8c\u306b\u7ba1\u7406\u753b\u9762\u304b\u3089\u9664\u5916\u3055\u308c\u307e\u3059\u3002',
+  '\u904b\u55b6\u652f\u63f4\u306e\u6c7a\u6e08\u306fStripe\u304c\u63d0\u4f9b\u3059\u308b\u5916\u90e8\u306e\u6c7a\u6e08\u30da\u30fc\u30b8\u3067\u884c\u308f\u308c\u307e\u3059\u3002\u6c7a\u6e08\u60c5\u5831\u306f\u5f53\u30b5\u30fc\u30d3\u30b9\u3067\u306f\u53d6\u5f97\u30fb\u4fdd\u5b58\u3057\u307e\u305b\u3093\u3002',
   '\u5229\u7528\u8005\u306f\u3001\u7b2c\u4e09\u8005\u306e\u8457\u4f5c\u6a29\u3001\u5546\u6a19\u6a29\u3001\u8096\u50cf\u6a29\u305d\u306e\u4ed6\u306e\u6a29\u5229\u3092\u4fb5\u5bb3\u3059\u308b\u5185\u5bb9\u3092\u6295\u7a3f\u3057\u3066\u306f\u3044\u3051\u307e\u305b\u3093\u3002\u6a29\u5229\u8005\u7b49\u304b\u3089\u6b63\u5f53\u306a\u7533\u3057\u7acb\u3066\u3092\u53d7\u3051\u305f\u5834\u5408\u3084\u3001\u914d\u4fe1\u524d\u306b\u554f\u984c\u3092\u78ba\u8a8d\u3067\u304d\u305f\u5834\u5408\u306f\u3001\u904b\u55b6\u306f\u914d\u4fe1\u505c\u6b62\u3001\u5229\u7528\u5236\u9650\u305d\u306e\u4ed6\u306e\u5fc5\u8981\u306a\u5bfe\u5fdc\u3092\u691c\u8a0e\u3057\u307e\u3059\u3002',
   '\u672c\u30dd\u30ea\u30b7\u30fc\u306f\u3059\u3079\u3066\u306e\u56fd\u3084\u5730\u57df\u306e\u6cd5\u5f8b\u4e0a\u306e\u7d50\u8ad6\u3092\u4fdd\u8a3c\u3059\u308b\u3082\u306e\u3067\u306f\u3042\u308a\u307e\u305b\u3093\u3002\u30b5\u30fc\u30d3\u30b9\u306e\u5229\u7528\u306b\u306f\u3001\u304a\u4f4f\u307e\u3044\u306e\u5730\u57df\u3067\u9069\u7528\u3055\u308c\u308b\u6cd5\u5f8b\u304c\u4f75\u305b\u3066\u9069\u7528\u3055\u308c\u307e\u3059\u3002',
 ]
@@ -190,6 +191,7 @@ const PRIVACY_POLICY_EN = [
   'Heart reactions, safety reports, and connection status are aggregated for service safety and operations. Safety reports can trigger automated posting restrictions.',
   'For ordinary comments to the creator, the comment, country or region, connection IP address, and submission time are stored for abuse response and service improvement. Ordinary comments are not a reply channel and do not collect email addresses. The IP address is removed from the admin view after 90 days.',
   'For payment or refund comments, the comment, country or region, connection IP address, submission time, and any optional reply email address are stored for payment support for up to six months. The IP address is removed from the admin view after 90 days.',
+  'Support payments are completed on a Stripe-hosted payment page. This service does not collect or store payment card details.',
   'Users must not submit content that infringes third-party copyrights, trademarks, privacy rights, or other rights. If the operator receives a valid rights complaint or identifies an issue before delivery, it may consider stopping delivery, restricting use, or taking other necessary action.',
   'This policy does not guarantee a legal conclusion in every country or region. Laws applicable where you live may also apply to your use of the service.',
 ]
@@ -223,6 +225,7 @@ const SAFETY_RULES = [
 ]
 
 const REPLY_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i
+const SUPPORT_PAYMENT_LINK_URL = 'https://buy.stripe.com/7sY3cx5At2v15HX4vdf3a00'
 
 function getIdleTimeoutMs() {
   const value = new URLSearchParams(location.search).get('idle')
@@ -363,7 +366,7 @@ function App() {
   const [voicePlayback, setVoicePlayback] = useState(false)
   const [senderLikes, setSenderLikes] = useState(0)
   const [feedbackByWord, setFeedbackByWord] = useState<Record<string, 'like' | 'ban'>>({})
-  const [dialog, setDialog] = useState<'privacy' | 'comment' | 'paymentComment' | null>(null)
+  const [dialog, setDialog] = useState<'privacy' | 'comment' | 'support' | null>(null)
   const [policyParagraphs, setPolicyParagraphs] = useState<string[]>([])
   const [commentText, setCommentText] = useState('')
   const [commentStatus, setCommentStatus] = useState('')
@@ -886,7 +889,6 @@ function App() {
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M6 6l12 12M18 6L6 18" />
                 </svg>
-                ×
               </button>
             </header>
             <div className="privacy-copy">
@@ -907,7 +909,6 @@ function App() {
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M6 6l12 12M18 6L6 18" />
                 </svg>
-                ×
               </button>
             </header>
             <textarea
@@ -929,20 +930,29 @@ function App() {
         </section>
       )}
 
-      {dialog === 'paymentComment' && (
-        <section className="dialog-backdrop" role="dialog" aria-modal="true" aria-labelledby="payment-comment-title">
-          <form className="dialog-panel comment-panel" onSubmit={submitPaymentComment}>
+      {dialog === 'support' && (
+        <section className="dialog-backdrop" role="dialog" aria-modal="true" aria-labelledby="support-title">
+          <form className="dialog-panel comment-panel support-panel" onSubmit={submitPaymentComment}>
             <header className="dialog-header">
-              <h2 id="payment-comment-title">{'\u6c7a\u6e08\u30fb\u8fd4\u91d1\u306b\u95a2\u3059\u308b\u30b3\u30e1\u30f3\u30c8'}</h2>
+              <h2 id="support-title">{'\u904b\u55b6\u3092\u652f\u63f4\u3059\u308b'}</h2>
               <button className="dialog-close" type="button" onClick={() => setDialog(null)} aria-label="Close">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
               </button>
             </header>
+            <p className="support-copy">{'A Word to Someone\u306e\u904b\u55b6\u30fb\u7dad\u6301\u3092\u4efb\u610f\u3067\u652f\u63f4\u3067\u304d\u307e\u3059\u3002\u652f\u6255\u3044\u306fStripe\u306e\u5b89\u5168\u306a\u6c7a\u6e08\u30da\u30fc\u30b8\u3067\u884c\u308f\u308c\u3001\u30ab\u30fc\u30c9\u60c5\u5831\u306f\u3053\u306e\u30b5\u30fc\u30d3\u30b9\u3067\u306f\u53d6\u5f97\u30fb\u4fdd\u5b58\u3057\u307e\u305b\u3093\u3002'}</p>
+            <a className="support-payment-link" href={SUPPORT_PAYMENT_LINK_URL} target="_blank" rel="noreferrer">
+              {'Stripe\u3067\u652f\u63f4\u3059\u308b'}
+            </a>
+            <div className="support-message-section">
+              <div>
+                <h3>{'\u6c7a\u6e08\u30fb\u8fd4\u91d1\u306b\u95a2\u3059\u308b\u30e1\u30c3\u30bb\u30fc\u30b8'}</h3>
+                <p>{'\u652f\u63f4\u5f8c\u306e\u78ba\u8a8d\u3001\u6c7a\u6e08\u3084\u8fd4\u91d1\u306b\u95a2\u3059\u308b\u304a\u554f\u3044\u5408\u308f\u305b\u306f\u3053\u3061\u3089\u304b\u3089\u9001\u308c\u307e\u3059\u3002'}</p>
+              </div>
             <textarea
               className="comment-input"
               value={paymentCommentText}
               maxLength={MAX_COMMENT_LENGTH}
-              placeholder={'\u6c7a\u6e08\u3001\u8fd4\u91d1\u3001\u904b\u55b6\u652f\u63f4\u306b\u95a2\u3059\u308b\u30b3\u30e1\u30f3\u30c8'}
+              placeholder={'\u30e1\u30c3\u30bb\u30fc\u30b8\u3092\u66f8\u304f'}
               onChange={(event) => { setPaymentCommentText(event.target.value); setPaymentCommentStatus('') }}
             />
             <label className="reply-email-label" htmlFor="payment-reply-email">{'\u8fd4\u4fe1\u5148\u30e1\u30fc\u30eb\u30a2\u30c9\u30ec\u30b9\uff08\u4efb\u610f\uff09'}</label>
@@ -962,6 +972,7 @@ function App() {
             <button className="dialog-submit" type="submit" disabled={!paymentCommentText.trim() || paymentCommentSending}>
               {paymentCommentSending ? '\u9001\u4fe1\u4e2d' : '\u9001\u4fe1'}
             </button>
+            </div>
           </form>
         </section>
       )}
@@ -986,8 +997,8 @@ function App() {
             <button className="top-icon symbol-icon" type="button" onClick={() => setDialog('comment')} title="\u5236\u4f5c\u8005\u3078\u30b3\u30e1\u30f3\u30c8" aria-label="\u5236\u4f5c\u8005\u3078\u30b3\u30e1\u30f3\u30c8">
               ✉
             </button>
-            <button className="top-icon support-icon" type="button" onClick={() => setDialog('paymentComment')} title="\u6c7a\u6e08\u30fb\u8fd4\u91d1\u306b\u95a2\u3059\u308b\u30b3\u30e1\u30f3\u30c8" aria-label="\u6c7a\u6e08\u30fb\u8fd4\u91d1\u306b\u95a2\u3059\u308b\u30b3\u30e1\u30f3\u30c8">
-              \u00a5
+            <button className="top-icon support-icon" type="button" onClick={() => setDialog('support')} title="\u904b\u55b6\u3092\u652f\u63f4\u3059\u308b" aria-label="\u904b\u55b6\u3092\u652f\u63f4\u3059\u308b">
+              {'\u00a5'}
             </button>
             <button
               className={translationEnabled ? 'top-icon active' : 'top-icon'}

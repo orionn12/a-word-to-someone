@@ -673,7 +673,60 @@ textarea:focus-visible {
 }
 
 .support-icon {
+  color: #f4d36d;
+  font-size: 20px;
+}
+
+.support-panel {
+  gap: 18px;
+}
+
+.support-copy {
+  margin: 0;
+  color: #c6c6bf;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.support-payment-link {
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 6px;
+  color: #171717;
+  background: #f4d36d;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.support-payment-link::before {
+  content: '\00a5';
   font-size: 18px;
+}
+
+.support-message-section {
+  display: grid;
+  gap: 12px;
+  padding-top: 18px;
+  border-top: 1px solid #303030;
+}
+
+.support-message-section h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.support-message-section h3 + p {
+  margin: 6px 0 0;
+  color: #aaa9a4;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.support-message-section .comment-input {
+  margin-top: 0;
 }
 
 .comment-disclosure,
