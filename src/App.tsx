@@ -133,7 +133,7 @@ const ACTIVE_TAB_STALE_MS = 7000
 const ACTIVE_TAB_KEY = 'a-word-to-someone.activeTab'
 const MAX_LOCAL_WORDS = 5
 const MAX_COMMENT_LENGTH = 800
-const TEXT = {
+const TEXT_JA = {
   addressBlocked: '\u30e1\u30fc\u30eb\u30a2\u30c9\u30ec\u30b9\u3001IP\u30a2\u30c9\u30ec\u30b9\u3001\u30ed\u30fc\u30ab\u30eb\u30db\u30b9\u30c8\u306f\u9001\u4fe1\u3067\u304d\u307e\u305b\u3093\u3002',
   appNotice: '\u3053\u3053\u306f\u516c\u958b\u306b\u8fd1\u3044\u8a00\u8449\u306e\u6d41\u308c\u3067\u3059\u3002\u500b\u4eba\u60c5\u5831\u3001\u6a5f\u5bc6\u60c5\u5831\u3001\u30d1\u30b9\u30ef\u30fc\u30c9\u3001\u696d\u52d9\u79d8\u5bc6\u3001\u9055\u6cd5\u307e\u305f\u306f\u6709\u5bb3\u306a\u5185\u5bb9\u306f\u5165\u529b\u3057\u306a\u3044\u3067\u304f\u3060\u3055\u3044\u3002',
   beforeUse: 'A Word to Someone\u3092\u4f7f\u3046\u524d\u306b',
@@ -170,6 +170,117 @@ const TEXT = {
   voiceInputUnsupported: '\u3053\u306e\u30d6\u30e9\u30a6\u30b6\u3067\u306f\u97f3\u58f0\u5165\u529b\u3092\u5229\u7528\u3067\u304d\u307e\u305b\u3093\u3002',
   voiceListening: '\u97f3\u58f0\u5165\u529b\u4e2d',
   voiceStart: '\u97f3\u58f0\u5165\u529b\u3092\u958b\u59cb',
+  maintenanceEyebrow: '\u30e1\u30f3\u30c6\u30ca\u30f3\u30b9\u4e2d',
+  maintenanceTitle: '\u305f\u3060\u3044\u307e\u5229\u7528\u3067\u304d\u307e\u305b\u3093',
+  maintenanceBody: '\u3057\u3070\u3089\u304f\u3057\u3066\u304b\u3089\u3001\u3082\u3046\u4e00\u5ea6\u304a\u8a66\u3057\u304f\u3060\u3055\u3044\u3002',
+  privacyTitle: '\u30d7\u30e9\u30a4\u30d0\u30b7\u30fc\u30dd\u30ea\u30b7\u30fc',
+  commentTitle: '\u5236\u4f5c\u8005\u3078\u30b3\u30e1\u30f3\u30c8',
+  commentPlaceholder: '\u30b3\u30e1\u30f3\u30c8\u3092\u66f8\u304f',
+  commentDisclosure: '\u901a\u5e38\u30b3\u30e1\u30f3\u30c8\u306f\u3001\u30b3\u30e1\u30f3\u30c8\u3001\u56fd\u30fb\u5730\u57df\u3001IP\u30a2\u30c9\u30ec\u30b9\u3001\u9001\u4fe1\u6642\u523b\u3092\u4e0d\u6b63\u5229\u7528\u5bfe\u5fdc\u3068\u904b\u55b6\u6539\u5584\u306e\u305f\u3081\u306b\u4fdd\u5b58\u3057\u307e\u3059\u3002\u8fd4\u4fe1\u306f\u884c\u308f\u305a\u3001\u30e1\u30fc\u30eb\u30a2\u30c9\u30ec\u30b9\u306a\u3069\u306e\u9023\u7d61\u5148\u306f\u66f8\u304b\u306a\u3044\u3067\u304f\u3060\u3055\u3044\u3002',
+  sending: '\u9001\u4fe1\u4e2d',
+  commentSent: '\u30b3\u30e1\u30f3\u30c8\u3092\u9001\u4fe1\u3057\u307e\u3057\u305f\u3002',
+  commentSendFailed: '\u30b3\u30e1\u30f3\u30c8\u3092\u9001\u4fe1\u3067\u304d\u307e\u305b\u3093\u3067\u3057\u305f\u3002',
+  supportTitle: '\u904b\u55b6\u3092\u652f\u63f4\u3059\u308b',
+  supportCopy: 'A Word to Someone\u306e\u904b\u55b6\u30fb\u7dad\u6301\u3092\u4efb\u610f\u3067\u652f\u63f4\u3067\u304d\u307e\u3059\u3002\u652f\u6255\u3044\u306fStripe\u306e\u5b89\u5168\u306a\u6c7a\u6e08\u30da\u30fc\u30b8\u3067\u884c\u308f\u308c\u3001\u30ab\u30fc\u30c9\u60c5\u5831\u306f\u3053\u306e\u30b5\u30fc\u30d3\u30b9\u3067\u306f\u53d6\u5f97\u30fb\u4fdd\u5b58\u3057\u307e\u305b\u3093\u3002',
+  supportNote: '\u96fb\u8a71\u3067\u306e\u5bfe\u5fdc\u306f\u884c\u3063\u3066\u3044\u307e\u305b\u3093\u3002\u6c7a\u6e08\u30fb\u8fd4\u91d1\u306b\u95a2\u3059\u308b\u3054\u9023\u7d61\u306f\u3001\u4e0b\u306e\u30e1\u30c3\u30bb\u30fc\u30b8\u6b04\u304b\u3089\u304a\u9001\u308a\u304f\u3060\u3055\u3044\u3002',
+  supportPay: 'Stripe\u3067\u652f\u63f4\u3059\u308b',
+  supportMessageTitle: '\u6c7a\u6e08\u30fb\u8fd4\u91d1\u306b\u95a2\u3059\u308b\u30e1\u30c3\u30bb\u30fc\u30b8',
+  supportMessageBody: '\u652f\u63f4\u5f8c\u306e\u78ba\u8a8d\u3001\u6c7a\u6e08\u3084\u8fd4\u91d1\u306b\u95a2\u3059\u308b\u304a\u554f\u3044\u5408\u308f\u305b\u306f\u3053\u3061\u3089\u304b\u3089\u9001\u308c\u307e\u3059\u3002',
+  supportMessagePlaceholder: '\u30e1\u30c3\u30bb\u30fc\u30b8\u3092\u66f8\u304f',
+  replyEmailLabel: '\u8fd4\u4fe1\u5148\u30e1\u30fc\u30eb\u30a2\u30c9\u30ec\u30b9\uff08\u4efb\u610f\uff09',
+  replyEmailInvalid: '\u8fd4\u4fe1\u5148\u30e1\u30fc\u30eb\u30a2\u30c9\u30ec\u30b9\u306e\u5f62\u5f0f\u3092\u78ba\u8a8d\u3057\u3066\u304f\u3060\u3055\u3044\u3002',
+  supportDisclosure: '\u8fd4\u4fe1\u304c\u5fc5\u8981\u306a\u5834\u5408\u306f\u3001\u8fd4\u4fe1\u5148\u30e1\u30fc\u30eb\u30a2\u30c9\u30ec\u30b9\u3092\u5165\u529b\u3057\u3066\u304f\u3060\u3055\u3044\u3002\u30ab\u30fc\u30c9\u756a\u53f7\u3001CVC\u3001\u30d1\u30b9\u30ef\u30fc\u30c9\u306a\u3069\u306e\u6a5f\u5bc6\u60c5\u5831\u306f\u5165\u529b\u3057\u306a\u3044\u3067\u304f\u3060\u3055\u3044\u3002',
+  paymentCommentSent: '\u53d7\u3051\u4ed8\u3051\u307e\u3057\u305f\u3002\u8fd4\u4fe1\u304c\u5fc5\u8981\u306a\u5834\u5408\u306e\u307f\u3001\u5165\u529b\u3055\u308c\u305f\u30e1\u30fc\u30eb\u30a2\u30c9\u30ec\u30b9\u3078\u3054\u9023\u7d61\u3057\u307e\u3059\u3002',
+  paymentCommentSendFailed: '\u6c7a\u6e08\u30b3\u30e1\u30f3\u30c8\u3092\u9001\u4fe1\u3067\u304d\u307e\u305b\u3093\u3067\u3057\u305f\u3002',
+  privacyButton: '\u30d7\u30e9\u30a4\u30d0\u30b7\u30fc\u30dd\u30ea\u30b7\u30fc',
+  commentButton: '\u5236\u4f5c\u8005\u3078\u30b3\u30e1\u30f3\u30c8',
+  supportButton: '\u904b\u55b6\u3092\u652f\u63f4\u3059\u308b',
+  controlsLabel: 'A Word to Someone\u306e\u64cd\u4f5c',
+  senderLikesTitle: '\u3042\u306a\u305f\u306e\u8a00\u8449\u3078\u306e\u30cf\u30fc\u30c8',
+  receivedWords: '\u5c4a\u3044\u305f\u8a00\u8449',
+  feedbackLabel: '\u5c4a\u3044\u305f\u8a00\u8449\u3078\u306e\u53cd\u5fdc',
+  composerLabel: '\u8a00\u8449\u3092\u9001\u308b',
+  autoVoiceOn: '\u81ea\u52d5\u8aad\u307f\u4e0a\u3052\u30aa\u30f3',
+  autoVoiceOff: '\u81ea\u52d5\u8aad\u307f\u4e0a\u3052\u30aa\u30d5',
+  close: '\u9589\u3058\u308b',
+  deliveryCount: '{count}\u4eba\u306b\u5c4a\u304d\u307e\u3057\u305f',
+  banConfirm: '\u3053\u306e\u9001\u4fe1\u8005\u3092\u7981\u6b62\u8a2d\u5b9a\u306b\u3057\u307e\u3059\u304b\uff1f\n\u7981\u6b62\u8a2d\u5b9a\u306f1\u65e51\u56de\u307e\u3067\u3067\u3059\u3002',
+}
+
+type UiText = { [Key in keyof typeof TEXT_JA]: string }
+
+const TEXT_EN: UiText = {
+  addressBlocked: 'Email addresses, IP addresses, and localhost cannot be sent.',
+  appNotice: 'This is a public flow of words. Do not enter personal, confidential, password, business-secret, illegal, or harmful information.',
+  beforeUse: 'Before using A Word to Someone',
+  codeBlocked: 'Code, commands, and text that could be used for attacks cannot be sent.',
+  continue: 'Continue',
+  duplicateBody: 'Another tab in this browser is receiving words. This tab has stopped receiving to avoid unnecessary connections.',
+  duplicateEyebrow: 'Multiple tabs detected',
+  duplicateTitle: 'Connected in another tab',
+  emptyTitle: 'What words will arrive?',
+  fileBlocked: 'File names, file paths, and executable files cannot be sent.',
+  idleBody: 'Receiving has paused because there has been no activity for a while. New words will not arrive on this screen until you continue.',
+  idleEyebrow: 'Receiving paused',
+  idleTitle: 'Are you still here?',
+  inputPaused: 'Receiving is paused...',
+  inputPlaceholder: 'Send a word...',
+  like: 'Like',
+  likeSent: 'Liked',
+  linkBlocked: 'Links and link-like text cannot be sent.',
+  noticeEyebrow: 'A quiet public space',
+  paused: 'Paused',
+  secretBlocked: 'Confidential, authentication, key, and personal-identification information cannot be sent.',
+  send: 'Send',
+  senderLikes: 'Likes',
+  start: 'I understand, start',
+  statusConnecting: 'Connecting',
+  tagline: 'A word reaches someone',
+  translateOff: 'Message translation off',
+  translateOn: 'Message translation on',
+  takeOver: 'Use this tab',
+  ban: 'Safety report',
+  banSent: 'Reported',
+  voice: 'Voice',
+  voiceInputStopped: 'Voice input stopped.',
+  voiceInputUnsupported: 'Voice input is not available in this browser.',
+  voiceListening: 'Listening',
+  voiceStart: 'Start voice input',
+  maintenanceEyebrow: 'Maintenance',
+  maintenanceTitle: 'Temporarily unavailable',
+  maintenanceBody: 'Please try again a little later.',
+  privacyTitle: 'Privacy policy',
+  commentTitle: 'Message to the creator',
+  commentPlaceholder: 'Write a message',
+  commentDisclosure: 'Ordinary messages, country or region, IP address, and submission time are stored for abuse response and service improvement. Ordinary messages are not a reply channel. Do not include contact details.',
+  sending: 'Sending...',
+  commentSent: 'Message sent.',
+  commentSendFailed: 'Could not send the message.',
+  supportTitle: 'Support the service',
+  supportCopy: 'You can optionally support the operation and upkeep of A Word to Someone. Payment is completed on Stripe\'s secure payment page. This service does not collect or store card details.',
+  supportNote: 'Phone support is not available. For payment or refund questions, please use the message form below.',
+  supportPay: 'Support with Stripe',
+  supportMessageTitle: 'Payment or refund message',
+  supportMessageBody: 'Use this form for confirmation after support, payment questions, or refund questions.',
+  supportMessagePlaceholder: 'Write a message',
+  replyEmailLabel: 'Reply email address (optional)',
+  replyEmailInvalid: 'Check the reply email address format.',
+  supportDisclosure: 'Enter a reply email address only when you need a reply. Do not include card numbers, CVC values, passwords, or other confidential information.',
+  paymentCommentSent: 'Received. We will contact the email address entered only when a reply is necessary.',
+  paymentCommentSendFailed: 'Could not send the payment message.',
+  privacyButton: 'Privacy policy',
+  commentButton: 'Message to the creator',
+  supportButton: 'Support the service',
+  controlsLabel: 'A Word to Someone controls',
+  senderLikesTitle: 'Hearts for your words',
+  receivedWords: 'Received words',
+  feedbackLabel: 'Reaction to this word',
+  composerLabel: 'Send a word',
+  autoVoiceOn: 'Auto speech on',
+  autoVoiceOff: 'Auto speech off',
+  close: 'Close',
+  deliveryCount: 'Reached {count} people',
+  banConfirm: 'Report this sender for safety?\nA safety report can be sent once per day.',
 }
 
 const PRIVACY_POLICY_JA = [
@@ -196,29 +307,29 @@ const PRIVACY_POLICY_EN = [
   'This policy does not guarantee a legal conclusion in every country or region. Laws applicable where you live may also apply to your use of the service.',
 ]
 
-const SAFETY_RULES = [
+const SAFETY_RULES: { messageKey: keyof UiText; pattern: RegExp }[] = [
   {
-    message: TEXT.linkBlocked,
+    messageKey: 'linkBlocked',
     pattern:
       /\b(?:https?|ftps?|file|data|blob|javascript|vbscript|chrome|edge|about|ws|wss|magnet|ipfs|smb|ssh|git):|www\.|(?:[a-z0-9-]+\.)+(?:com|net|org|jp|co|io|ai|app|dev|site|xyz|info|biz|gov|edu|tv|me|ly|gg|to|ru|cn|uk|us|de|fr|kr|sg|au|ca|br|in|id|th|vn|ph|tw|hk)\b/i,
   },
   {
-    message: TEXT.addressBlocked,
+    messageKey: 'addressBlocked',
     pattern:
       /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b|\b(?:\d{1,3}\.){3}\d{1,3}\b|\blocalhost\b|\b127\.0\.0\.1\b|\b0\.0\.0\.0\b|\[[0-9a-f:]{3,}\]/i,
   },
   {
-    message: TEXT.fileBlocked,
+    messageKey: 'fileBlocked',
     pattern:
       /(?:[a-z]:\\|\\\\|~\/|\/(?:etc|home|users?|var|tmp|root|private|mnt|volumes)\/|\.{1,2}[\\/]|[\\/][\w .-]+[\\/]|[\w -]+\.(?:exe|dll|bat|cmd|ps1|sh|bash|zsh|msi|apk|ipa|dmg|pkg|zip|rar|7z|tar|gz|pdf|docx?|xlsx?|pptx?|sqlite|db|pem|key|p12|pfx|env|ini|conf|config|json|yaml|yml|log)\b)/i,
   },
   {
-    message: TEXT.secretBlocked,
+    messageKey: 'secretBlocked',
     pattern:
       /\b(?:password|passwd|passcode|pin|otp|mfa|2fa|api[_-]?key|access[_-]?key|secret|token|bearer|jwt|oauth|cookie|session[_-]?id|private[_-]?key|ssh[_-]?key|recovery[_-]?code|seed[_-]?phrase|mnemonic|credit[_-]?card|card[_-]?number|cvv|cvc|iban|swift|routing[_-]?number|ssn|social[_-]?security|my[_-]?number|passport|driver'?s?[_-]?license)\b|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----/i,
   },
   {
-    message: TEXT.codeBlocked,
+    messageKey: 'codeBlocked',
     pattern:
       /<\s*\/?\s*(?:script|iframe|object|embed|link|meta|img|svg|form|input|style)\b|on\w+\s*=|\b(?:eval|Function|setTimeout|setInterval|fetch|XMLHttpRequest|document\.cookie|localStorage|sessionStorage)\s*\(|\b(?:curl|wget|powershell|pwsh|cmd\.exe|bash|sh|python|perl|ruby|node|npm|npx|ssh|scp|sudo|chmod|chown|rm\s+-rf|del\s+\/|format\s+[a-z]:|reg\s+add|DROP\s+TABLE|UNION\s+SELECT|INSERT\s+INTO|DELETE\s+FROM)\b/i,
   },
@@ -298,6 +409,34 @@ async function translateForDisplay(value: string, targetLanguage: string): Promi
   }
 }
 
+function getBaseUiText(targetLanguage: string): UiText {
+  return targetLanguage === 'ja' ? TEXT_JA : TEXT_EN
+}
+
+async function translateUiText(targetLanguage: string): Promise<UiText> {
+  if (targetLanguage === 'ja' || targetLanguage === 'en') return getBaseUiText(targetLanguage)
+
+  const Translator = window.Translator
+  if (!Translator) return TEXT_EN
+
+  try {
+    const options = { sourceLanguage: 'en', targetLanguage }
+    const availability = Translator.availability ? await Translator.availability(options) : 'available'
+    if (isTranslationUnavailable(availability)) return TEXT_EN
+
+    const translator = await Translator.create(options)
+    const entries = await Promise.all(
+      Object.entries(TEXT_EN).map(async ([key, value]) => [
+        key,
+        (await translator.translate(value)).trim() || value,
+      ] as const),
+    )
+    return Object.fromEntries(entries) as UiText
+  } catch {
+    return TEXT_EN
+  }
+}
+
 function toSpeechLocale(language: string) {
   const locales: Record<string, string> = {
     en: 'en-US',
@@ -374,6 +513,7 @@ function App() {
   const [paymentReplyEmail, setPaymentReplyEmail] = useState('')
   const [paymentCommentStatus, setPaymentCommentStatus] = useState('')
   const [paymentCommentSending, setPaymentCommentSending] = useState(false)
+  const [ui, setUi] = useState<UiText>(() => getBaseUiText(getTargetLanguage()))
   const socketRef = useRef<WebSocket | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null)
@@ -388,6 +528,21 @@ function App() {
   const safetyBlock = getSafetyBlock(text)
   const hasWords = displayWords.length > 0
   const inactive = paused || secondaryTab || maintenance
+
+  useEffect(() => {
+    let cancelled = false
+    setUi(getBaseUiText(targetLanguage))
+
+    if (targetLanguage === 'ja' || targetLanguage === 'en') return undefined
+
+    void translateUiText(targetLanguage).then((nextUi) => {
+      if (!cancelled) setUi(nextUi)
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [targetLanguage])
 
   function disconnect() {
     socketRef.current?.close()
@@ -577,11 +732,6 @@ function App() {
         return
       }
 
-      if (!translationEnabled) {
-        if (!cancelled) setDisplayError(error)
-        return
-      }
-
       const translated = await translateForDisplay(error, targetLanguage)
       if (!cancelled) setDisplayError(translated.text)
     }
@@ -591,7 +741,7 @@ function App() {
     return () => {
       cancelled = true
     }
- }, [error, targetLanguage, translationEnabled])
+ }, [error, targetLanguage])
 
   useEffect(() => {
     let cancelled = false
@@ -661,15 +811,15 @@ function App() {
     setText(value)
     const block = getSafetyBlock(value)
     if (block) {
-      setError(block.message)
-    } else if (SAFETY_RULES.some((rule) => rule.message === error)) {
+      setError(ui[block.messageKey])
+    } else if (SAFETY_RULES.some((rule) => ui[rule.messageKey] === error)) {
       setError('')
     }
   }
 
   function toggleListening() {
     if (!speechRecognitionAvailable) {
-      setError(TEXT.voiceInputUnsupported)
+      setError(ui.voiceInputUnsupported)
       return
     }
 
@@ -696,7 +846,7 @@ function App() {
     recognition.onend = () => setListening(false)
     recognition.onerror = () => {
       setListening(false)
-      setError(TEXT.voiceInputStopped)
+      setError(ui.voiceInputStopped)
     }
     recognitionRef.current = recognition
     setListening(true)
@@ -704,7 +854,7 @@ function App() {
       recognition.start()
     } catch {
       setListening(false)
-      setError(TEXT.voiceInputStopped)
+      setError(ui.voiceInputStopped)
     }
   }
 
@@ -713,7 +863,7 @@ function App() {
     const cleanText = text.trim()
     const block = getSafetyBlock(cleanText)
     if (block) {
-      setError(block.message)
+      setError(ui[block.messageKey])
       return
     }
     if (!cleanText || socketRef.current?.readyState !== WebSocket.OPEN) return
@@ -731,7 +881,7 @@ function App() {
 
  function sendFeedback(wordId: string, action: 'like' | 'ban') {
    if (inactive || socketRef.current?.readyState !== WebSocket.OPEN || feedbackByWord[wordId]) return
-   if (action === 'ban' && !window.confirm('\u3053\u306e\u9001\u4fe1\u8005\u3092\u7981\u6b62\u8a2d\u5b9a\u306b\u3057\u307e\u3059\u304b\uff1f\n\u7981\u6b62\u8a2d\u5b9a\u306f1\u65e51\u56de\u307e\u3067\u3067\u3059\u3002')) return
+   if (action === 'ban' && !window.confirm(ui.banConfirm)) return
    socketRef.current.send(JSON.stringify({ type: 'feedback', wordId, action }))
  }
 
@@ -740,7 +890,7 @@ function App() {
     const cleanText = commentText.trim()
     const block = getSafetyBlock(cleanText)
     if (block) {
-      setCommentStatus(block.message)
+      setCommentStatus(ui[block.messageKey])
       return
     }
     if (!cleanText || commentSending) return
@@ -754,11 +904,12 @@ function App() {
         body: JSON.stringify({ text: cleanText }),
       })
       const payload = (await response.json().catch(() => null)) as { error?: string } | null
-      if (!response.ok) throw new Error(payload?.error || '\u30b3\u30e1\u30f3\u30c8\u3092\u9001\u4fe1\u3067\u304d\u307e\u305b\u3093\u3067\u3057\u305f\u3002')
+      if (!response.ok) throw new Error(payload?.error || ui.commentSendFailed)
       setCommentText('')
-      setCommentStatus('\u30b3\u30e1\u30f3\u30c8\u3092\u9001\u4fe1\u3057\u307e\u3057\u305f\u3002')
+      setCommentStatus(ui.commentSent)
     } catch (reason) {
-      setCommentStatus(reason instanceof Error ? reason.message : '\u30b3\u30e1\u30f3\u30c8\u3092\u9001\u4fe1\u3067\u304d\u307e\u305b\u3093\u3067\u3057\u305f\u3002')
+      const message = reason instanceof Error ? reason.message : ui.commentSendFailed
+      setCommentStatus((await translateForDisplay(message, targetLanguage)).text)
     } finally {
       setCommentSending(false)
     }
@@ -770,11 +921,11 @@ function App() {
     const replyEmail = paymentReplyEmail.trim().toLowerCase()
     const block = getSafetyBlock(cleanText)
     if (block) {
-      setPaymentCommentStatus(block.message)
+      setPaymentCommentStatus(ui[block.messageKey])
       return
     }
     if (replyEmail && !REPLY_EMAIL_PATTERN.test(replyEmail)) {
-      setPaymentCommentStatus('\u8fd4\u4fe1\u5148\u30e1\u30fc\u30eb\u30a2\u30c9\u30ec\u30b9\u306e\u5f62\u5f0f\u3092\u78ba\u8a8d\u3057\u3066\u304f\u3060\u3055\u3044\u3002')
+      setPaymentCommentStatus(ui.replyEmailInvalid)
       return
     }
     if (!cleanText || paymentCommentSending) return
@@ -788,12 +939,13 @@ function App() {
         body: JSON.stringify({ text: cleanText, replyEmail }),
       })
       const payload = (await response.json().catch(() => null)) as { error?: string } | null
-      if (!response.ok) throw new Error(payload?.error || '\u6c7a\u6e08\u30b3\u30e1\u30f3\u30c8\u3092\u9001\u4fe1\u3067\u304d\u307e\u305b\u3093\u3067\u3057\u305f\u3002')
+      if (!response.ok) throw new Error(payload?.error || ui.paymentCommentSendFailed)
       setPaymentCommentText('')
       setPaymentReplyEmail('')
-      setPaymentCommentStatus('\u53d7\u3051\u4ed8\u3051\u307e\u3057\u305f\u3002\u8fd4\u4fe1\u304c\u5fc5\u8981\u306a\u5834\u5408\u306e\u307f\u3001\u5165\u529b\u3055\u308c\u305f\u30e1\u30fc\u30eb\u30a2\u30c9\u30ec\u30b9\u3078\u3054\u9023\u7d61\u3057\u307e\u3059\u3002')
+      setPaymentCommentStatus(ui.paymentCommentSent)
     } catch (reason) {
-      setPaymentCommentStatus(reason instanceof Error ? reason.message : '\u6c7a\u6e08\u30b3\u30e1\u30f3\u30c8\u3092\u9001\u4fe1\u3067\u304d\u307e\u305b\u3093\u3067\u3057\u305f\u3002')
+      const message = reason instanceof Error ? reason.message : ui.paymentCommentSendFailed
+      setPaymentCommentStatus((await translateForDisplay(message, targetLanguage)).text)
     } finally {
       setPaymentCommentSending(false)
     }
@@ -820,12 +972,12 @@ function App() {
       {!accepted && (
         <section className="notice" aria-labelledby="notice-title">
           <div>
-            <p className="eyebrow">{TEXT.noticeEyebrow}</p>
-            <h1 id="notice-title">{TEXT.beforeUse}</h1>
-            <p>{TEXT.appNotice}</p>
+            <p className="eyebrow">{ui.noticeEyebrow}</p>
+            <h1 id="notice-title">{ui.beforeUse}</h1>
+            <p>{ui.appNotice}</p>
           </div>
           <button type="button" onClick={acceptNotice}>
-            {TEXT.start}
+            {ui.start}
           </button>
         </section>
       )}
@@ -833,11 +985,11 @@ function App() {
       {paused && (
         <section className="idle-modal" aria-labelledby="idle-title" role="dialog" aria-modal="true">
           <div>
-            <p className="eyebrow">{TEXT.idleEyebrow}</p>
-            <h2 id="idle-title">{TEXT.idleTitle}</h2>
-            <p>{TEXT.idleBody}</p>
+            <p className="eyebrow">{ui.idleEyebrow}</p>
+            <h2 id="idle-title">{ui.idleTitle}</h2>
+            <p>{ui.idleBody}</p>
             <button type="button" onClick={continueBridge}>
-              {TEXT.continue}
+              {ui.continue}
             </button>
           </div>
         </section>
@@ -846,11 +998,11 @@ function App() {
       {secondaryTab && (
         <section className="idle-modal" aria-labelledby="duplicate-title" role="dialog" aria-modal="true">
           <div>
-            <p className="eyebrow">{TEXT.duplicateEyebrow}</p>
-            <h2 id="duplicate-title">{TEXT.duplicateTitle}</h2>
-            <p>{TEXT.duplicateBody}</p>
+            <p className="eyebrow">{ui.duplicateEyebrow}</p>
+            <h2 id="duplicate-title">{ui.duplicateTitle}</h2>
+            <p>{ui.duplicateBody}</p>
             <button type="button" onClick={becomePrimaryTab}>
-              {TEXT.takeOver}
+              {ui.takeOver}
             </button>
           </div>
         </section>
@@ -859,9 +1011,9 @@ function App() {
      {maintenance && (
        <section className="idle-modal" aria-labelledby="maintenance-title" role="dialog" aria-modal="true">
          <div>
-            <p className="eyebrow">{'\u30e1\u30f3\u30c6\u30ca\u30f3\u30b9\u4e2d'}</p>
-            <h2 id="maintenance-title">{'\u305f\u3060\u3044\u307e\u5229\u7528\u3067\u304d\u307e\u305b\u3093'}</h2>
-            <p>{'\u3057\u3070\u3089\u304f\u3057\u3066\u304b\u3089\u3001\u3082\u3046\u4e00\u5ea6\u304a\u8a66\u3057\u304f\u3060\u3055\u3044\u3002'}</p>
+            <p className="eyebrow">{ui.maintenanceEyebrow}</p>
+            <h2 id="maintenance-title">{ui.maintenanceTitle}</h2>
+            <p>{ui.maintenanceBody}</p>
          </div>
        </section>
      )}
@@ -870,8 +1022,8 @@ function App() {
         <section className="dialog-backdrop" role="dialog" aria-modal="true" aria-labelledby="privacy-title">
           <div className="dialog-panel privacy-panel">
             <header className="dialog-header">
-              <h2 id="privacy-title">{targetLanguage === 'ja' ? '\u30d7\u30e9\u30a4\u30d0\u30b7\u30fc\u30dd\u30ea\u30b7\u30fc' : 'Privacy policy'}</h2>
-              <button className="dialog-close" type="button" onClick={() => setDialog(null)} aria-label="Close">
+              <h2 id="privacy-title">{ui.privacyTitle}</h2>
+              <button className="dialog-close" type="button" onClick={() => setDialog(null)} aria-label={ui.close}>
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M6 6l12 12M18 6L6 18" />
                 </svg>
@@ -890,8 +1042,8 @@ function App() {
         <section className="dialog-backdrop" role="dialog" aria-modal="true" aria-labelledby="comment-title">
           <form className="dialog-panel comment-panel" onSubmit={submitComment}>
             <header className="dialog-header">
-              <h2 id="comment-title">{'\u5236\u4f5c\u8005\u3078\u30b3\u30e1\u30f3\u30c8'}</h2>
-              <button className="dialog-close" type="button" onClick={() => setDialog(null)} aria-label="Close">
+              <h2 id="comment-title">{ui.commentTitle}</h2>
+              <button className="dialog-close" type="button" onClick={() => setDialog(null)} aria-label={ui.close}>
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M6 6l12 12M18 6L6 18" />
                 </svg>
@@ -901,16 +1053,16 @@ function App() {
               className="comment-input"
               value={commentText}
               maxLength={MAX_COMMENT_LENGTH}
-              placeholder={'\u30b3\u30e1\u30f3\u30c8\u3092\u66f8\u304f'}
+              placeholder={ui.commentPlaceholder}
               onChange={(event) => {
                 setCommentText(event.target.value)
                 setCommentStatus('')
               }}
             />
-              <p className="comment-disclosure">{'\u901a\u5e38\u30b3\u30e1\u30f3\u30c8\u306f\u3001\u30b3\u30e1\u30f3\u30c8\u3001\u56fd\u30fb\u5730\u57df\u3001IP\u30a2\u30c9\u30ec\u30b9\u3001\u9001\u4fe1\u6642\u523b\u3092\u4e0d\u6b63\u5229\u7528\u5bfe\u5fdc\u3068\u904b\u55b6\u6539\u5584\u306e\u305f\u3081\u306b\u4fdd\u5b58\u3057\u307e\u3059\u3002\u8fd4\u4fe1\u306f\u884c\u308f\u305a\u3001\u30e1\u30fc\u30eb\u30a2\u30c9\u30ec\u30b9\u306a\u3069\u306e\u9023\u7d61\u5148\u306f\u66f8\u304b\u306a\u3044\u3067\u304f\u3060\u3055\u3044\u3002'}</p>
+              <p className="comment-disclosure">{ui.commentDisclosure}</p>
             {commentStatus && <p className="comment-status">{commentStatus}</p>}
             <button className="dialog-submit" type="submit" disabled={!commentText.trim() || commentSending}>
-              {commentSending ? '\u9001\u4fe1\u4e2d' : '\u9001\u4fe1'}
+              {commentSending ? ui.sending : ui.send}
             </button>
           </form>
         </section>
@@ -920,29 +1072,29 @@ function App() {
         <section className="dialog-backdrop" role="dialog" aria-modal="true" aria-labelledby="support-title">
           <form className="dialog-panel comment-panel support-panel" onSubmit={submitPaymentComment}>
             <header className="dialog-header">
-              <h2 id="support-title">{'\u904b\u55b6\u3092\u652f\u63f4\u3059\u308b'}</h2>
-              <button className="dialog-close" type="button" onClick={() => setDialog(null)} aria-label="Close">
+              <h2 id="support-title">{ui.supportTitle}</h2>
+              <button className="dialog-close" type="button" onClick={() => setDialog(null)} aria-label={ui.close}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
               </button>
             </header>
-            <p className="support-copy">{'A Word to Someone\u306e\u904b\u55b6\u30fb\u7dad\u6301\u3092\u4efb\u610f\u3067\u652f\u63f4\u3067\u304d\u307e\u3059\u3002\u652f\u6255\u3044\u306fStripe\u306e\u5b89\u5168\u306a\u6c7a\u6e08\u30da\u30fc\u30b8\u3067\u884c\u308f\u308c\u3001\u30ab\u30fc\u30c9\u60c5\u5831\u306f\u3053\u306e\u30b5\u30fc\u30d3\u30b9\u3067\u306f\u53d6\u5f97\u30fb\u4fdd\u5b58\u3057\u307e\u305b\u3093\u3002'}</p>
-            <p className="support-note">{'\u96fb\u8a71\u3067\u306e\u5bfe\u5fdc\u306f\u884c\u3063\u3066\u3044\u307e\u305b\u3093\u3002\u6c7a\u6e08\u30fb\u8fd4\u91d1\u306b\u95a2\u3059\u308b\u3054\u9023\u7d61\u306f\u3001\u4e0b\u306e\u30e1\u30c3\u30bb\u30fc\u30b8\u6b04\u304b\u3089\u304a\u9001\u308a\u304f\u3060\u3055\u3044\u3002'}</p>
+            <p className="support-copy">{ui.supportCopy}</p>
+            <p className="support-note">{ui.supportNote}</p>
             <a className="support-payment-link" href={SUPPORT_PAYMENT_LINK_URL} target="_blank" rel="noreferrer">
-              {'Stripe\u3067\u652f\u63f4\u3059\u308b'}
+              {ui.supportPay}
             </a>
             <div className="support-message-section">
               <div>
-                <h3>{'\u6c7a\u6e08\u30fb\u8fd4\u91d1\u306b\u95a2\u3059\u308b\u30e1\u30c3\u30bb\u30fc\u30b8'}</h3>
-                <p>{'\u652f\u63f4\u5f8c\u306e\u78ba\u8a8d\u3001\u6c7a\u6e08\u3084\u8fd4\u91d1\u306b\u95a2\u3059\u308b\u304a\u554f\u3044\u5408\u308f\u305b\u306f\u3053\u3061\u3089\u304b\u3089\u9001\u308c\u307e\u3059\u3002'}</p>
+                <h3>{ui.supportMessageTitle}</h3>
+                <p>{ui.supportMessageBody}</p>
               </div>
             <textarea
               className="comment-input"
               value={paymentCommentText}
               maxLength={MAX_COMMENT_LENGTH}
-              placeholder={'\u30e1\u30c3\u30bb\u30fc\u30b8\u3092\u66f8\u304f'}
+              placeholder={ui.supportMessagePlaceholder}
               onChange={(event) => { setPaymentCommentText(event.target.value); setPaymentCommentStatus('') }}
             />
-            <label className="reply-email-label" htmlFor="payment-reply-email">{'\u8fd4\u4fe1\u5148\u30e1\u30fc\u30eb\u30a2\u30c9\u30ec\u30b9\uff08\u4efb\u610f\uff09'}</label>
+            <label className="reply-email-label" htmlFor="payment-reply-email">{ui.replyEmailLabel}</label>
             <input
               className="reply-email-input"
               id="payment-reply-email"
@@ -954,10 +1106,10 @@ function App() {
               placeholder="name@example.com"
               onChange={(event) => { setPaymentReplyEmail(event.target.value); setPaymentCommentStatus('') }}
             />
-            <p className="comment-disclosure">{'\u8fd4\u4fe1\u304c\u5fc5\u8981\u306a\u5834\u5408\u306f\u3001\u8fd4\u4fe1\u5148\u30e1\u30fc\u30eb\u30a2\u30c9\u30ec\u30b9\u3092\u5165\u529b\u3057\u3066\u304f\u3060\u3055\u3044\u3002\u30ab\u30fc\u30c9\u756a\u53f7\u3001CVC\u3001\u30d1\u30b9\u30ef\u30fc\u30c9\u306a\u3069\u306e\u6a5f\u5bc6\u60c5\u5831\u306f\u5165\u529b\u3057\u306a\u3044\u3067\u304f\u3060\u3055\u3044\u3002'}</p>
+            <p className="comment-disclosure">{ui.supportDisclosure}</p>
             {paymentCommentStatus && <p className="comment-status">{paymentCommentStatus}</p>}
             <button className="dialog-submit" type="submit" disabled={!paymentCommentText.trim() || paymentCommentSending}>
-              {paymentCommentSending ? '\u9001\u4fe1\u4e2d' : '\u9001\u4fe1'}
+              {paymentCommentSending ? ui.sending : ui.send}
             </button>
             </div>
           </form>
@@ -967,27 +1119,27 @@ function App() {
      <header className="topbar">
         <div>
           <p className="brand">A Word to Someone</p>
-          <p className="tagline">{TEXT.tagline}</p>
+          <p className="tagline">{ui.tagline}</p>
         </div>
         <div className="top-right">
-          <div className="sender-likes" title={'\u3042\u306a\u305f\u306e\u8a00\u8449\u3078\u306e\u30cf\u30fc\u30c8'}>
+          <div className="sender-likes" title={ui.senderLikesTitle}>
             <span className="sender-heart" aria-hidden="true" /> {senderLikes}
           </div>
-          <div className="top-actions" aria-label="A Word to Someone controls">
-            <button className="top-icon symbol-icon" type="button" onClick={() => setDialog('privacy')} title={'\u30d7\u30e9\u30a4\u30d0\u30b7\u30fc\u30dd\u30ea\u30b7\u30fc'} aria-label={'\u30d7\u30e9\u30a4\u30d0\u30b7\u30fc\u30dd\u30ea\u30b7\u30fc'}>
+          <div className="top-actions" aria-label={ui.controlsLabel}>
+            <button className="top-icon symbol-icon" type="button" onClick={() => setDialog('privacy')} title={ui.privacyButton} aria-label={ui.privacyButton}>
               ⓘ
             </button>
-            <button className="top-icon symbol-icon" type="button" onClick={() => setDialog('comment')} title={'\u5236\u4f5c\u8005\u3078\u30b3\u30e1\u30f3\u30c8'} aria-label={'\u5236\u4f5c\u8005\u3078\u30b3\u30e1\u30f3\u30c8'}>
+            <button className="top-icon symbol-icon" type="button" onClick={() => setDialog('comment')} title={ui.commentButton} aria-label={ui.commentButton}>
               ✉
             </button>
-            <button className="top-icon support-icon" type="button" onClick={() => setDialog('support')} title={'\u904b\u55b6\u3092\u652f\u63f4\u3059\u308b'} aria-label={'\u904b\u55b6\u3092\u652f\u63f4\u3059\u308b'}>
+            <button className="top-icon support-icon" type="button" onClick={() => setDialog('support')} title={ui.supportButton} aria-label={ui.supportButton}>
               $
             </button>
             <button
               className={translationEnabled ? 'top-icon active' : 'top-icon'}
               type="button"
               onClick={() => setTranslationEnabled((value) => !value)}
-              title={translationEnabled ? TEXT.translateOn : TEXT.translateOff}
+              title={translationEnabled ? ui.translateOn : ui.translateOff}
               aria-pressed={translationEnabled}
             >
               Aa
@@ -997,7 +1149,7 @@ function App() {
               type="button"
               disabled={!speechSynthesisAvailable}
               onClick={() => setVoicePlayback((value) => !value)}
-              title={voicePlayback ? '\u81ea\u52d5\u8aad\u307f\u4e0a\u3052\u30aa\u30f3' : '\u81ea\u52d5\u8aad\u307f\u4e0a\u3052\u30aa\u30d5'}
+              title={voicePlayback ? ui.autoVoiceOn : ui.autoVoiceOff}
               aria-pressed={voicePlayback}
             >
               <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -1009,28 +1161,28 @@ function App() {
         </div>
       </header>
 
-      <section className="stage" aria-label="\u5c4a\u3044\u305f\u8a00\u8449">
+      <section className="stage" aria-label={ui.receivedWords}>
         {hasWords ? (
           <div className="word-stream">
             {displayWords.map((word) => (
-              <article className="word-item" key={word.id} tabIndex={-1} aria-label="\u5c4a\u3044\u305f\u8a00\u8449">
+              <article className="word-item" key={word.id} tabIndex={-1} aria-label={ui.receivedWords}>
                 <div className="word-body">
                   <p>{word.displayText}</p>
                   <div className="word-meta">
                     <span>{word.country || 'JP'}</span>
                     <span>
-                      {word.deliveredCount}/{word.maxDeliveries}\u4eba\u306b\u5c4a\u304d\u307e\u3057\u305f
+                      {ui.deliveryCount.replace('{count}', `${word.deliveredCount}/${word.maxDeliveries}`)}
                     </span>
                   </div>
                 </div>
-                <div className="word-feedback" aria-label="\u5c4a\u3044\u305f\u8a00\u8449\u3078\u306e\u53cd\u5fdc">
+                <div className="word-feedback" aria-label={ui.feedbackLabel}>
                   <button
                     className={feedbackByWord[word.id] === 'like' ? 'feedback-button selected' : 'feedback-button'}
                     type="button"
                     disabled={inactive || !connected || Boolean(feedbackByWord[word.id])}
                   onClick={() => sendFeedback(word.id, 'like')}
-                    title={feedbackByWord[word.id] === 'like' ? TEXT.likeSent : TEXT.like}
-                    aria-label={feedbackByWord[word.id] === 'like' ? TEXT.likeSent : TEXT.like}
+                    title={feedbackByWord[word.id] === 'like' ? ui.likeSent : ui.like}
+                    aria-label={feedbackByWord[word.id] === 'like' ? ui.likeSent : ui.like}
                   >
                     <span className="feedback-heart" aria-hidden="true">♥</span>
                   </button>
@@ -1040,7 +1192,7 @@ function App() {
                     disabled={inactive || !connected || Boolean(feedbackByWord[word.id])}
                     onClick={() => sendFeedback(word.id, 'ban')}
                   >
-                    {feedbackByWord[word.id] === 'ban' ? TEXT.banSent : TEXT.ban}
+                    {feedbackByWord[word.id] === 'ban' ? ui.banSent : ui.ban}
                   </button>
                 </div>
               </article>
@@ -1048,19 +1200,19 @@ function App() {
           </div>
         ) : (
           <div className="empty-state">
-            <h1>{TEXT.emptyTitle}</h1>
+            <h1>{ui.emptyTitle}</h1>
           </div>
         )}
       </section>
 
-      <form className="composer" onSubmit={submit} aria-label="\u8a00\u8449\u3092\u9001\u308b">
+      <form className="composer" onSubmit={submit} aria-label={ui.composerLabel}>
         <div className="composer-main">
           <textarea
             ref={textareaRef}
             id="word-input"
             maxLength={220}
             value={text}
-            placeholder={inactive ? TEXT.inputPaused : TEXT.inputPlaceholder}
+            placeholder={inactive ? ui.inputPaused : ui.inputPlaceholder}
             rows={1}
             disabled={inactive}
             onChange={(event) => updateText(event.target.value)}
@@ -1079,16 +1231,16 @@ function App() {
             title={
               speechRecognitionAvailable
                 ? listening
-                  ? TEXT.voiceListening
-                  : TEXT.voiceStart
-                : TEXT.voiceInputUnsupported
+                  ? ui.voiceListening
+                  : ui.voiceStart
+                : ui.voiceInputUnsupported
             }
             aria-label={
               speechRecognitionAvailable
                 ? listening
-                  ? TEXT.voiceListening
-                  : TEXT.voiceStart
-                : TEXT.voiceInputUnsupported
+                  ? ui.voiceListening
+                  : ui.voiceStart
+                : ui.voiceInputUnsupported
             }
             aria-pressed={listening}
           >
@@ -1099,8 +1251,8 @@ function App() {
             className="send-button"
             type="submit"
             disabled={inactive || !connected || !text.trim() || Boolean(safetyBlock)}
-            aria-label={TEXT.send}
-            title={TEXT.send}
+            aria-label={ui.send}
+            title={ui.send}
           >
             <svg className="send-arrow" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M12 19V5M5 12l7-7 7 7" />

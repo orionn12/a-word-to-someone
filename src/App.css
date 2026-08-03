@@ -543,7 +543,7 @@ textarea:focus-visible {
   color: #e64d54;
   font-size: 0;
   line-height: 1;
-  transform: scaleX(1.16) scaleY(1.1);
+  transform: scaleX(1.22) scaleY(1.15);
   transform-origin: center;
 }
 
@@ -722,9 +722,10 @@ textarea:focus-visible {
 }
 
 .support-payment-link::before {
-  content: '\2665';
-  font-size: 20px;
-  transform: scaleX(1.16) scaleY(1.1);
+  content: '$';
+  font-size: 21px;
+  font-weight: 900;
+  line-height: 1;
 }
 
 .support-message-section {
