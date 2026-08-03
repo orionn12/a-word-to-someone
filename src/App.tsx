@@ -453,10 +453,12 @@ async function translateUiText(targetLanguage: string): Promise<UiText> {
 
     const translator = await Translator.create(options)
     const entries = await Promise.all(
-      Object.entries(TEXT_EN).map(async ([key, value]) => [
-        key,
-        (await translator.translate(value)).trim() || value,
-      ] as const),
+      Object.entries(TEXT_EN).map(async ([key, value]) => {
+        const protectedValue = value.replace(/\{(\w+)\}/g, '__VAR_$1__')
+        const translated = (await translator.translate(protectedValue)).trim() || value
+        const restored = translated.replace(/__VAR_(\w+)__/g, '{$1}')
+        return [key, restored] as const
+      }),
     )
     return Object.fromEntries(entries) as UiText
   } catch {
@@ -545,6 +547,7 @@ function App() {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null)
   const spokenIdsRef = useRef(new Set<string>())
+  const prevVoicePlaybackRef = useRef(voicePlayback)
   const idleTimerRef = useRef<number | null>(null)
   const tabIdRef = useRef(crypto.randomUUID())
 
@@ -693,13 +696,19 @@ function App() {
       window.clearInterval(heartbeat)
       window.removeEventListener('storage', onStorage)
       if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current)
-      if (readActiveTab()?.id === tabId) {
-        localStorage.removeItem(ACTIVE_TAB_KEY)
-      }
       disconnect()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paused, secondaryTab])
+
+  useEffect(() => {
+    const tabId = tabIdRef.current
+    return () => {
+      if (readActiveTab()?.id === tabId) {
+        localStorage.removeItem(ACTIVE_TAB_KEY)
+      }
+    }
+  }, [])
 
   useEffect(() => {
     const wakeEvents = ['pointerdown', 'pointermove', 'keydown', 'scroll', 'touchstart']
@@ -718,7 +727,8 @@ function App() {
       }
       document.removeEventListener('visibilitychange', onVisibilityChange)
     }
-  })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inactive, paused, secondaryTab, maintenance])
 
   useEffect(() => {
     let cancelled = false
@@ -792,8 +802,19 @@ function App() {
     }
   }, [dialog, targetLanguage])
 
- useEffect(() => {
-    if (!voicePlayback || !speechSynthesisAvailable) return
+  useEffect(() => {
+    if (!voicePlayback || !speechSynthesisAvailable) {
+      prevVoicePlaybackRef.current = voicePlayback
+      return
+    }
+
+    if (!prevVoicePlaybackRef.current) {
+      for (const word of displayWords) {
+        spokenIdsRef.current.add(word.id)
+      }
+      prevVoicePlaybackRef.current = true
+      return
+    }
 
     for (const word of displayWords) {
       if (spokenIdsRef.current.has(word.id)) continue
