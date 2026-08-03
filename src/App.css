@@ -579,24 +579,6 @@ textarea:focus-visible {
   font-size: 21px;
 }
 
-.symbol-icon {
-  font-size: 0;
-}
-
-.symbol-icon::after {
-  font-size: 18px;
-  line-height: 1;
-}
-
-.symbol-icon:nth-child(1)::after {
-  content: '\24d8';
-}
-
-.symbol-icon:nth-child(2)::after {
-  content: '\2709';
-  font-size: 16px;
-}
-
 .feedback-button:disabled .feedback-heart {
   color: #b73e46;
 }
@@ -712,8 +694,16 @@ textarea:focus-visible {
 
 .support-icon {
   color: #f4d36d;
-  font-size: 22px;
-  font-weight: 800;
+}
+
+.privacy-icon {
+  color: #c6d6ff;
+  font-size: 0;
+}
+
+.comment-icon {
+  color: #f7f7f2;
+  font-size: 0;
 }
 
 .support-panel {
@@ -747,11 +737,10 @@ textarea:focus-visible {
   text-decoration: none;
 }
 
-.support-payment-link::before {
-  content: '$';
-  font-size: 21px;
-  font-weight: 900;
-  line-height: 1;
+.support-payment-link svg {
+  width: 21px;
+  height: 21px;
+  stroke-width: 2.35;
 }
 
 .support-message-section {

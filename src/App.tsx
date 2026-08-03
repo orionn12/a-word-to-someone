@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { HeartHandshake, Mail, ShieldCheck } from 'lucide-react'
 import './App.css'
 
 type BridgeWord = {
@@ -183,7 +184,7 @@ const TEXT_JA = {
   commentSendFailed: '\u30b3\u30e1\u30f3\u30c8\u3092\u9001\u4fe1\u3067\u304d\u307e\u305b\u3093\u3067\u3057\u305f\u3002',
   supportTitle: '\u904b\u55b6\u3092\u652f\u63f4\u3059\u308b',
   supportCopy: 'A Word to Someone\u306e\u904b\u55b6\u30fb\u7dad\u6301\u3092\u4efb\u610f\u3067\u652f\u63f4\u3067\u304d\u307e\u3059\u3002\u652f\u6255\u3044\u306fStripe\u306e\u5b89\u5168\u306a\u6c7a\u6e08\u30da\u30fc\u30b8\u3067\u884c\u308f\u308c\u3001\u30ab\u30fc\u30c9\u60c5\u5831\u306f\u3053\u306e\u30b5\u30fc\u30d3\u30b9\u3067\u306f\u53d6\u5f97\u30fb\u4fdd\u5b58\u3057\u307e\u305b\u3093\u3002',
-  supportNote: '\u96fb\u8a71\u3067\u306e\u5bfe\u5fdc\u306f\u884c\u3063\u3066\u3044\u307e\u305b\u3093\u3002\u6c7a\u6e08\u30fb\u8fd4\u91d1\u306b\u95a2\u3059\u308b\u3054\u9023\u7d61\u306f\u3001\u4e0b\u306e\u30e1\u30c3\u30bb\u30fc\u30b8\u6b04\u304b\u3089\u304a\u9001\u308a\u304f\u3060\u3055\u3044\u3002',
+  supportNote: '\u6c7a\u6e08\u30fb\u8fd4\u91d1\u306b\u95a2\u3059\u308b\u3054\u9023\u7d61\u306f\u3001\u4e0b\u306e\u30e1\u30c3\u30bb\u30fc\u30b8\u6b04\u304b\u3089\u304a\u9001\u308a\u304f\u3060\u3055\u3044\u3002\u96fb\u8a71\u3067\u306e\u5bfe\u5fdc\u306f\u884c\u3063\u3066\u3044\u307e\u305b\u3093\u306e\u3067\u3054\u4e86\u627f\u304f\u3060\u3055\u3044\u3002',
   supportPay: 'Stripe\u3067\u652f\u63f4\u3059\u308b',
   supportMessageTitle: '\u6c7a\u6e08\u30fb\u8fd4\u91d1\u306b\u95a2\u3059\u308b\u30e1\u30c3\u30bb\u30fc\u30b8',
   supportMessageBody: '\u652f\u63f4\u5f8c\u306e\u78ba\u8a8d\u3001\u6c7a\u6e08\u3084\u8fd4\u91d1\u306b\u95a2\u3059\u308b\u304a\u554f\u3044\u5408\u308f\u305b\u306f\u3053\u3061\u3089\u304b\u3089\u9001\u308c\u307e\u3059\u3002',
@@ -260,7 +261,7 @@ const TEXT_EN: UiText = {
   commentSendFailed: 'Could not send the message.',
   supportTitle: 'Support the service',
   supportCopy: 'You can optionally support the operation and upkeep of A Word to Someone. Payment is completed on Stripe\'s secure payment page. This service does not collect or store card details.',
-  supportNote: 'Phone support is not available. For payment or refund questions, please use the message form below.',
+  supportNote: 'For payment or refund questions, please use the message form below. Please note that phone support is not available.',
   supportPay: 'Support with Stripe',
   supportMessageTitle: 'Payment or refund message',
   supportMessageBody: 'Use this form for confirmation after support, payment questions, or refund questions.',
@@ -401,20 +402,34 @@ async function translateForDisplay(value: string, targetLanguage: string): Promi
   const Translator = window.Translator
   if (!Translator) return { text: value, status: 'unavailable' }
 
-  try {
-    const sourceLanguage = await detectLanguage(value)
-    if (sourceLanguage === targetLanguage) return { text: value, status: 'idle' }
+  const sourceLanguage = await detectLanguage(value)
+  if (sourceLanguage === targetLanguage) return { text: value, status: 'idle' }
 
-    const options = { sourceLanguage, targetLanguage }
-    const availability = Translator.availability ? await Translator.availability(options) : 'available'
-    if (isTranslationUnavailable(availability)) return { text: value, status: 'unavailable' }
+  // Prefer the visitor's language, then use English when that pair is unavailable.
+  const candidateLanguages = targetLanguage === 'en' || sourceLanguage === 'en'
+    ? [targetLanguage]
+    : [targetLanguage, 'en']
+  let lastStatus: TranslationStatus = 'failed'
 
-    const translator = await Translator.create(options)
-    const translated = (await translator.translate(value)).trim()
-    return { text: translated || value, status: translated ? 'translated' : 'failed' }
-  } catch {
-    return { text: value, status: 'failed' }
+  for (const candidateLanguage of candidateLanguages) {
+    try {
+      const options = { sourceLanguage, targetLanguage: candidateLanguage }
+      const availability = Translator.availability ? await Translator.availability(options) : 'available'
+      if (isTranslationUnavailable(availability)) {
+        lastStatus = 'unavailable'
+        continue
+      }
+
+      const translator = await Translator.create(options)
+      const translated = (await translator.translate(value)).trim()
+      if (translated) return { text: translated, status: 'translated' }
+      lastStatus = 'failed'
+    } catch {
+      lastStatus = 'failed'
+    }
   }
+
+  return { text: value, status: lastStatus }
 }
 
 function getBaseUiText(targetLanguage: string): UiText {
@@ -1078,6 +1093,7 @@ function App() {
             <p className="support-copy">{ui.supportCopy}</p>
             <p className="support-note">{ui.supportNote}</p>
             <a className="support-payment-link" href={SUPPORT_PAYMENT_LINK_URL} target="_blank" rel="noreferrer">
+              <HeartHandshake aria-hidden="true" />
               {ui.supportPay}
             </a>
             <div className="support-message-section">
@@ -1124,14 +1140,14 @@ function App() {
             <span className="sender-heart" aria-hidden="true" /> {senderLikes}
           </div>
           <div className="top-actions" aria-label={ui.controlsLabel}>
-            <button className="top-icon symbol-icon" type="button" onClick={() => setDialog('privacy')} title={ui.privacyButton} aria-label={ui.privacyButton}>
-              ⓘ
+            <button className="top-icon privacy-icon" type="button" onClick={() => setDialog('privacy')} title={ui.privacyButton} aria-label={ui.privacyButton}>
+              <ShieldCheck aria-hidden="true" />
             </button>
-            <button className="top-icon symbol-icon" type="button" onClick={() => setDialog('comment')} title={ui.commentButton} aria-label={ui.commentButton}>
-              ✉
+            <button className="top-icon comment-icon" type="button" onClick={() => setDialog('comment')} title={ui.commentButton} aria-label={ui.commentButton}>
+              <Mail aria-hidden="true" />
             </button>
             <button className="top-icon support-icon" type="button" onClick={() => setDialog('support')} title={ui.supportButton} aria-label={ui.supportButton}>
-              $
+              <HeartHandshake aria-hidden="true" />
             </button>
             <button
               className={voicePlayback ? 'top-icon active' : 'top-icon'}
