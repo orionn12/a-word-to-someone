@@ -134,6 +134,11 @@ const ACTIVE_TAB_STALE_MS = 7000
 const ACTIVE_TAB_KEY = 'a-word-to-someone.activeTab'
 const MAX_LOCAL_WORDS = 5
 const MAX_COMMENT_LENGTH = 800
+// A closed socket retries with a growing delay, so an outage or a maintenance window is not
+// met with one request every 1.5 seconds from every open tab.
+const RECONNECT_BASE_MS = 1500
+const RECONNECT_MAX_MS = 30000
+const MAX_TRANSLATION_CACHE = 200
 const TEXT_JA = {
   addressBlocked: '\u30e1\u30fc\u30eb\u30a2\u30c9\u30ec\u30b9\u3001IP\u30a2\u30c9\u30ec\u30b9\u3001\u30ed\u30fc\u30ab\u30eb\u30db\u30b9\u30c8\u306f\u9001\u4fe1\u3067\u304d\u307e\u305b\u3093\u3002',
   appNotice: '\u3053\u3053\u306f\u516c\u958b\u306b\u8fd1\u3044\u8a00\u8449\u306e\u6d41\u308c\u3067\u3059\u3002\u500b\u4eba\u60c5\u5831\u3001\u6a5f\u5bc6\u60c5\u5831\u3001\u30d1\u30b9\u30ef\u30fc\u30c9\u3001\u696d\u52d9\u79d8\u5bc6\u3001\u9055\u6cd5\u307e\u305f\u306f\u6709\u5bb3\u306a\u5185\u5bb9\u306f\u5165\u529b\u3057\u306a\u3044\u3067\u304f\u3060\u3055\u3044\u3002',
@@ -385,15 +390,47 @@ function isTranslationUnavailable(availability?: TranslatorAvailability) {
   return availability === 'no' || availability === 'unavailable'
 }
 
+// Building a detector or a translator is expensive, so each one is created once and shared.
+let languageDetectorPromise: Promise<LanguageDetectorLike | null> | null = null
+const translatorPromises = new Map<string, Promise<TranslatorLike | null>>()
+const translationCache = new Map<string, { text: string; status: TranslationStatus }>()
+
+function getLanguageDetector() {
+  if (!languageDetectorPromise) {
+    languageDetectorPromise = (async () => {
+      const Detector = window.LanguageDetector
+      if (!Detector) return null
+      const availability = Detector.availability ? await Detector.availability() : 'available'
+      if (isTranslationUnavailable(availability)) return null
+      return Detector.create()
+    })().catch(() => null)
+  }
+  return languageDetectorPromise
+}
+
+function getTranslator(options: TranslatorOptions) {
+  const key = `${options.sourceLanguage}>${options.targetLanguage}`
+  let translator = translatorPromises.get(key)
+  if (!translator) {
+    translator = (async () => {
+      const Translator = window.Translator
+      if (!Translator) return null
+      const availability = Translator.availability ? await Translator.availability(options) : 'available'
+      if (isTranslationUnavailable(availability)) return null
+      return Translator.create(options)
+    })().catch(() => null)
+    translatorPromises.set(key, translator)
+  }
+  return translator
+}
+
 async function detectLanguage(value: string) {
-  const Detector = window.LanguageDetector
-  if (!Detector) return inferLanguage(value)
+  if (!window.LanguageDetector) return inferLanguage(value)
 
   try {
-    const availability = Detector.availability ? await Detector.availability() : 'available'
-    if (isTranslationUnavailable(availability)) return inferLanguage(value)
+    const detector = await getLanguageDetector()
+    if (!detector) return inferLanguage(value)
 
-    const detector = await Detector.create()
     const detections = await detector.detect(value)
     const best = detections
       .filter((detection) => detection.detectedLanguage || detection.language)
@@ -404,10 +441,7 @@ async function detectLanguage(value: string) {
   }
 }
 
-async function translateForDisplay(value: string, targetLanguage: string): Promise<{ text: string; status: TranslationStatus }> {
-  const Translator = window.Translator
-  if (!Translator) return { text: value, status: 'unavailable' }
-
+async function computeTranslation(value: string, targetLanguage: string): Promise<{ text: string; status: TranslationStatus }> {
   const sourceLanguage = await detectLanguage(value)
   if (sourceLanguage === targetLanguage) return { text: value, status: 'idle' }
 
@@ -419,14 +453,12 @@ async function translateForDisplay(value: string, targetLanguage: string): Promi
 
   for (const candidateLanguage of candidateLanguages) {
     try {
-      const options = { sourceLanguage, targetLanguage: candidateLanguage }
-      const availability = Translator.availability ? await Translator.availability(options) : 'available'
-      if (isTranslationUnavailable(availability)) {
+      const translator = await getTranslator({ sourceLanguage, targetLanguage: candidateLanguage })
+      if (!translator) {
         lastStatus = 'unavailable'
         continue
       }
 
-      const translator = await Translator.create(options)
       const translated = (await translator.translate(value)).trim()
       if (translated) return { text: translated, status: 'translated' }
       lastStatus = 'failed'
@@ -438,6 +470,26 @@ async function translateForDisplay(value: string, targetLanguage: string): Promi
   return { text: value, status: lastStatus }
 }
 
+async function translateForDisplay(value: string, targetLanguage: string): Promise<{ text: string; status: TranslationStatus }> {
+  if (!window.Translator) return { text: value, status: 'unavailable' }
+
+  // Every new word re-renders the whole list, so the same text must not be translated twice.
+  const cacheKey = `${targetLanguage}\n${value}`
+  const cached = translationCache.get(cacheKey)
+  if (cached) return cached
+
+  const result = await computeTranslation(value, targetLanguage)
+  // A failure is usually temporary, so only settled results are remembered.
+  if (result.status !== 'failed') {
+    if (translationCache.size >= MAX_TRANSLATION_CACHE) {
+      const oldestKey = translationCache.keys().next().value
+      if (oldestKey !== undefined) translationCache.delete(oldestKey)
+    }
+    translationCache.set(cacheKey, result)
+  }
+  return result
+}
+
 function getBaseUiText(targetLanguage: string): UiText {
   return targetLanguage === 'ja' ? TEXT_JA : TEXT_EN
 }
@@ -445,15 +497,12 @@ function getBaseUiText(targetLanguage: string): UiText {
 async function translateUiText(targetLanguage: string): Promise<UiText> {
   if (targetLanguage === 'ja' || targetLanguage === 'en') return getBaseUiText(targetLanguage)
 
-  const Translator = window.Translator
-  if (!Translator) return TEXT_EN
+  if (!window.Translator) return TEXT_EN
 
   try {
-    const options = { sourceLanguage: 'en', targetLanguage }
-    const availability = Translator.availability ? await Translator.availability(options) : 'available'
-    if (isTranslationUnavailable(availability)) return TEXT_EN
+    const translator = await getTranslator({ sourceLanguage: 'en', targetLanguage })
+    if (!translator) return TEXT_EN
 
-    const translator = await Translator.create(options)
     const entries = await Promise.all(
       Object.entries(TEXT_EN).map(async ([key, value]) => {
         const protectedValue = value.replace(/\{(\w+)\}/g, '__VAR_$1__')
@@ -498,23 +547,66 @@ function getSpeechRecognition() {
   return window.SpeechRecognition || window.webkitSpeechRecognition
 }
 
-function readActiveTab() {
+// claimedAt records when a tab last took the session. Tabs read each other's localStorage
+// with a short delay, so a tab that already lost the session can still write its own record
+// once. Comparing claims, instead of trusting the newest write, keeps the takeover stable.
+type ActiveTab = {
+  id: string
+  updatedAt: number
+  claimedAt: number
+}
+
+function createTabId() {
   try {
-    return JSON.parse(localStorage.getItem(ACTIVE_TAB_KEY) || 'null') as
-      | { id: string; updatedAt: number }
-      | null
+    // crypto.randomUUID exists only in secure contexts, so plain http on a LAN address needs a fallback.
+    return crypto.randomUUID()
+  } catch {
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+  }
+}
+
+function readActiveTab(): ActiveTab | null {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(ACTIVE_TAB_KEY) || 'null') as Partial<ActiveTab> | null
+    if (!parsed || typeof parsed.id !== 'string' || !parsed.id || !Number.isFinite(parsed.updatedAt)) return null
+    const updatedAt = Number(parsed.updatedAt)
+    return {
+      id: parsed.id,
+      updatedAt,
+      claimedAt: Number.isFinite(parsed.claimedAt) ? Number(parsed.claimedAt) : updatedAt,
+    }
   } catch {
     return null
   }
 }
 
-function writeActiveTab(id: string) {
-  localStorage.setItem(ACTIVE_TAB_KEY, JSON.stringify({ id, updatedAt: Date.now() }))
+function writeActiveTab(id: string, claimedAt: number) {
+  try {
+    localStorage.setItem(ACTIVE_TAB_KEY, JSON.stringify({ id, updatedAt: Date.now(), claimedAt }))
+  } catch {
+    // Storage can be unavailable. The tab still has to keep working on its own.
+  }
+}
+
+function clearActiveTab(id: string) {
+  try {
+    if (readActiveTab()?.id === id) localStorage.removeItem(ACTIVE_TAB_KEY)
+  } catch {
+    // Storage can be unavailable.
+  }
+}
+
+function keepKnownWords<Value>(entries: Record<string, Value>, knownIds: Set<string>) {
+  const kept = Object.entries(entries).filter(([wordId]) => knownIds.has(wordId))
+  if (kept.length === Object.keys(entries).length) return entries
+  return Object.fromEntries(kept) as Record<string, Value>
 }
 
 function isActiveTabStale() {
   const activeTab = readActiveTab()
-  return !activeTab || Date.now() - activeTab.updatedAt > ACTIVE_TAB_STALE_MS
+  if (!activeTab) return true
+  // A clock change must not keep the session locked forever.
+  return Math.abs(Date.now() - activeTab.updatedAt) > ACTIVE_TAB_STALE_MS
 }
 
 function App() {
@@ -550,18 +642,22 @@ function App() {
   const prevVoicePlaybackRef = useRef(voicePlayback)
   const idleTimerRef = useRef<number | null>(null)
   const reconnectTimerRef = useRef<number | null>(null)
-  const intentionalCloseRef = useRef(false)
+  const reconnectDelayRef = useRef(RECONNECT_BASE_MS)
   const pausedRef = useRef(paused)
   const secondaryTabRef = useRef(secondaryTab)
   const maintenanceRef = useRef(maintenance)
-  const tabIdRef = useRef(crypto.randomUUID())
+  const acceptedRef = useRef(accepted)
+  const pendingFeedbackRef = useRef<{ wordId: string; action: 'like' | 'ban' } | null>(null)
+  const tabIdRef = useRef(createTabId())
+  const releasedRef = useRef(false)
+  const claimedAtRef = useRef(0)
 
   const targetLanguage = useMemo(getTargetLanguage, [])
   const speechRecognitionAvailable = Boolean(getSpeechRecognition())
   const speechSynthesisAvailable = 'speechSynthesis' in window
   const safetyBlock = getSafetyBlock(text)
   const hasWords = displayWords.length > 0
-  const inactive = paused || secondaryTab || maintenance
+  const inactive = paused || secondaryTab || maintenance || !accepted
 
   useEffect(() => {
     pausedRef.current = paused
@@ -574,6 +670,10 @@ function App() {
   useEffect(() => {
     maintenanceRef.current = maintenance
   }, [maintenance])
+
+  useEffect(() => {
+    acceptedRef.current = accepted
+  }, [accepted])
 
   useEffect(() => {
     let cancelled = false
@@ -604,10 +704,19 @@ function App() {
     }
   }
 
-  function disconnect(intentional = true) {
-    intentionalCloseRef.current = intentional
+  // True when this tab's own claim is at least as recent as the stored one, which means the
+  // stored record was written from another tab's outdated view and must not be obeyed.
+  function outranksActiveTab(activeTab: ActiveTab | null) {
+    if (!activeTab || activeTab.id === tabIdRef.current) return true
+    return activeTab.claimedAt < claimedAtRef.current
+  }
+
+  function disconnect() {
+    // A deliberate reconnect after this should not inherit the backoff of a failing socket.
+    reconnectDelayRef.current = RECONNECT_BASE_MS
     clearReconnectTimer()
     const socket = socketRef.current
+    // Detaching first makes the pending close event of this socket a no-op.
     socketRef.current = null
     if (socket && socket.readyState < WebSocket.CLOSING) socket.close()
     setConnected(false)
@@ -617,17 +726,17 @@ function App() {
     pausedRef.current = true
     setPaused(true)
     clearIdleTimer()
-    disconnect(true)
+    disconnect()
   }
 
   function scheduleIdleTimer() {
     clearIdleTimer()
-    if (pausedRef.current || secondaryTabRef.current || maintenanceRef.current) return
+    if (!acceptedRef.current || pausedRef.current || secondaryTabRef.current || maintenanceRef.current) return
     idleTimerRef.current = window.setTimeout(pauseForIdle, getIdleTimeoutMs())
   }
 
   function resetIdleTimer() {
-    if (pausedRef.current || secondaryTabRef.current || maintenanceRef.current) return
+    if (!acceptedRef.current || pausedRef.current || secondaryTabRef.current || maintenanceRef.current) return
     scheduleIdleTimer()
   }
 
@@ -641,8 +750,8 @@ function App() {
       return
     }
     if (payload.type === 'state') {
+      // Presence/state snapshots only refresh profile. Received words stay local.
       setSenderLikes(payload.profile.likes)
-      setWords(payload.words.slice(-MAX_LOCAL_WORDS))
     }
     if (payload.type === 'word') {
       setWords((current) =>
@@ -655,112 +764,185 @@ function App() {
       setSenderLikes(payload.profile.likes)
     }
     if (payload.type === 'feedback') {
+      pendingFeedbackRef.current = null
       setFeedbackByWord((current) => ({ ...current, [payload.wordId]: payload.action }))
     }
     if (payload.type === 'maintenance') {
       maintenanceRef.current = true
       setMaintenance(true)
+      clearIdleTimer()
+      disconnect()
       setWords([])
       setDisplayWords([])
       setShowOriginalByWord({})
+      setFeedbackByWord({})
     }
     if (payload.type === 'error') {
       setError(payload.message)
+      if (
+        pendingFeedbackRef.current &&
+        (payload.code === 'feedback_expired' ||
+          payload.code === 'feedback_already_sent' ||
+          payload.code === 'ban_limit_reached')
+      ) {
+        const failedWordId = pendingFeedbackRef.current.wordId
+        pendingFeedbackRef.current = null
+        if (payload.code !== 'feedback_already_sent') {
+          setFeedbackByWord((current) => {
+            const next = { ...current }
+            delete next[failedWordId]
+            return next
+          })
+        }
+      }
     }
   }
 
   function connect() {
-    if (secondaryTabRef.current || pausedRef.current || maintenanceRef.current) return
+    if (!acceptedRef.current || secondaryTabRef.current || pausedRef.current || maintenanceRef.current) return
     const current = socketRef.current
     if (current && (current.readyState === WebSocket.OPEN || current.readyState === WebSocket.CONNECTING)) return
 
     clearReconnectTimer()
-    intentionalCloseRef.current = false
     const socket = new WebSocket(wsUrl())
     socketRef.current = socket
 
     socket.addEventListener('open', () => {
-      if (socketRef.current !== socket) return
+      // A socket replaced by disconnect() or a newer connect() must not be kept open.
+      if (socketRef.current !== socket) {
+        socket.close()
+        return
+      }
+      reconnectDelayRef.current = RECONNECT_BASE_MS
       setConnected(true)
       setError('')
       socket.send(JSON.stringify({ type: 'presence', active: true }))
     })
 
-    socket.addEventListener('close', () => {
-      if (socketRef.current === socket) socketRef.current = null
+    socket.addEventListener('close', (event) => {
+      // Only the socket the app is currently using may change the connection state.
+      if (socketRef.current !== socket) return
+      socketRef.current = null
       setConnected(false)
       if (
-        intentionalCloseRef.current ||
+        event.code === 1012 ||
+        !acceptedRef.current ||
         pausedRef.current ||
         secondaryTabRef.current ||
         maintenanceRef.current
       ) {
         return
       }
+      // Spread the retries out so many tabs do not return at the same instant.
+      const delay = reconnectDelayRef.current * (0.75 + Math.random() * 0.5)
+      reconnectDelayRef.current = Math.min(reconnectDelayRef.current * 2, RECONNECT_MAX_MS)
       reconnectTimerRef.current = window.setTimeout(() => {
         reconnectTimerRef.current = null
         connect()
-      }, 1500)
+      }, delay)
     })
 
-    socket.addEventListener('message', handleSocketMessage)
+    socket.addEventListener('message', (event) => {
+      if (socketRef.current !== socket) return
+      handleSocketMessage(event)
+    })
   }
 
   function becomePrimaryTab() {
-    writeActiveTab(tabIdRef.current)
+    // Every promotion is a fresh claim, so it outranks whatever the other tabs hold.
+    claimedAtRef.current = Date.now()
+    writeActiveTab(tabIdRef.current, claimedAtRef.current)
     secondaryTabRef.current = false
     pausedRef.current = false
     setSecondaryTab(false)
     setPaused(false)
+    if (!acceptedRef.current) return
     connect()
     scheduleIdleTimer()
   }
 
   function becomeSecondaryTab() {
+    if (secondaryTabRef.current) return
     secondaryTabRef.current = true
     pausedRef.current = false
     setSecondaryTab(true)
     setPaused(false)
     clearIdleTimer()
-    disconnect(true)
+    disconnect()
+  }
+
+  function claimTabIfFree() {
+    if (isActiveTabStale() || readActiveTab()?.id === tabIdRef.current) {
+      becomePrimaryTab()
+    } else {
+      becomeSecondaryTab()
+    }
   }
 
   useEffect(() => {
     const tabId = tabIdRef.current
 
-    if (isActiveTabStale() || readActiveTab()?.id === tabId) {
-      becomePrimaryTab()
-    } else {
-      becomeSecondaryTab()
-    }
+    claimTabIfFree()
 
     const heartbeat = window.setInterval(() => {
+      // A tab that already released the session must not claim it back while unloading.
+      if (releasedRef.current) return
       const activeTab = readActiveTab()
-      if (activeTab?.id === tabIdRef.current) {
+      const ownsSession = !activeTab || activeTab.id === tabId
+
+      if (!secondaryTabRef.current) {
         // Keep ownership while idle-paused so another tab does not steal the session.
-        writeActiveTab(tabIdRef.current)
+        if (ownsSession || isActiveTabStale() || outranksActiveTab(activeTab)) {
+          writeActiveTab(tabId, claimedAtRef.current)
+        } else {
+          // A storage event can be missed while the tab is frozen, so verify ownership here too.
+          becomeSecondaryTab()
+        }
         return
       }
-      if (secondaryTabRef.current && isActiveTabStale()) {
-        becomePrimaryTab()
-      }
+
+      if (ownsSession || isActiveTabStale()) becomePrimaryTab()
     }, HEARTBEAT_MS)
 
     function onStorage(event: StorageEvent) {
       if (event.key !== ACTIVE_TAB_KEY) return
       const activeTab = readActiveTab()
-      if (activeTab?.id && activeTab.id !== tabId) {
-        becomeSecondaryTab()
+      if (activeTab && activeTab.id !== tabId) {
+        if (!outranksActiveTab(activeTab)) {
+          becomeSecondaryTab()
+        } else if (!secondaryTabRef.current) {
+          // The other tab refreshed an older claim, so restate this tab's newer one.
+          writeActiveTab(tabId, claimedAtRef.current)
+        }
+        return
       }
+      // The other tab released the session, so this tab can resume receiving right away.
+      if (secondaryTabRef.current && !releasedRef.current) becomePrimaryTab()
+    }
+
+    function onPageHide() {
+      // Closing or reloading a tab never unmounts React, so release the session here.
+      releasedRef.current = true
+      clearActiveTab(tabId)
+    }
+
+    function onPageShow(event: PageTransitionEvent) {
+      releasedRef.current = false
+      // Restored from the back/forward cache: the released session has to be claimed again.
+      if (event.persisted) claimTabIfFree()
     }
 
     window.addEventListener('storage', onStorage)
+    window.addEventListener('pagehide', onPageHide)
+    window.addEventListener('pageshow', onPageShow)
     return () => {
       window.clearInterval(heartbeat)
       window.removeEventListener('storage', onStorage)
+      window.removeEventListener('pagehide', onPageHide)
+      window.removeEventListener('pageshow', onPageShow)
       clearIdleTimer()
       clearReconnectTimer()
-      disconnect(true)
+      disconnect()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -768,9 +950,7 @@ function App() {
   useEffect(() => {
     const tabId = tabIdRef.current
     return () => {
-      if (readActiveTab()?.id === tabId) {
-        localStorage.removeItem(ACTIVE_TAB_KEY)
-      }
+      clearActiveTab(tabId)
     }
   }, [])
 
@@ -899,6 +1079,9 @@ function App() {
     for (const id of spokenIdsRef.current) {
       if (!activeIds.has(id)) spokenIdsRef.current.delete(id)
     }
+    // Words drop off the end of the list, so their per-word state has to go with them.
+    setFeedbackByWord((current) => keepKnownWords(current, activeIds))
+    setShowOriginalByWord((current) => keepKnownWords(current, activeIds))
   }, [words])
 
   useEffect(() => {
@@ -926,18 +1109,19 @@ function App() {
 
   function acceptNotice() {
     localStorage.setItem('a-word-to-someone.accepted', 'yes')
+    acceptedRef.current = true
     setAccepted(true)
+    if (!secondaryTabRef.current && !pausedRef.current && !maintenanceRef.current) {
+      claimTabIfFree()
+    }
   }
 
   function continueBridge() {
-    setPaused(false)
     setWords([])
     setDisplayWords([])
-    if (readActiveTab()?.id !== tabIdRef.current && !isActiveTabStale()) {
-      setSecondaryTab(true)
-      return
-    }
-    becomePrimaryTab()
+    setFeedbackByWord({})
+    setShowOriginalByWord({})
+    claimTabIfFree()
   }
 
   function updateText(value: string) {
@@ -1011,11 +1195,13 @@ function App() {
     resetIdleTimer()
   }
 
- function sendFeedback(wordId: string, action: 'like' | 'ban') {
-   if (inactive || socketRef.current?.readyState !== WebSocket.OPEN || feedbackByWord[wordId]) return
-   if (action === 'ban' && !window.confirm(ui.banConfirm)) return
-   socketRef.current.send(JSON.stringify({ type: 'feedback', wordId, action }))
- }
+  function sendFeedback(wordId: string, action: 'like' | 'ban') {
+    if (inactive || socketRef.current?.readyState !== WebSocket.OPEN || feedbackByWord[wordId]) return
+    if (action === 'ban' && !window.confirm(ui.banConfirm)) return
+    pendingFeedbackRef.current = { wordId, action }
+    setFeedbackByWord((current) => ({ ...current, [wordId]: action }))
+    socketRef.current.send(JSON.stringify({ type: 'feedback', wordId, action }))
+  }
 
   async function submitComment(event: FormEvent) {
     event.preventDefault()
@@ -1120,7 +1306,7 @@ function App() {
             <p className="eyebrow">{ui.idleEyebrow}</p>
             <h2 id="idle-title">{ui.idleTitle}</h2>
             <p>{ui.idleBody}</p>
-            <button type="button" onClick={continueBridge}>
+            <button type="button" onClick={continueBridge} autoFocus>
               {ui.continue}
             </button>
           </div>
@@ -1133,7 +1319,7 @@ function App() {
             <p className="eyebrow">{ui.duplicateEyebrow}</p>
             <h2 id="duplicate-title">{ui.duplicateTitle}</h2>
             <p>{ui.duplicateBody}</p>
-            <button type="button" onClick={becomePrimaryTab}>
+            <button type="button" onClick={becomePrimaryTab} autoFocus>
               {ui.takeOver}
             </button>
           </div>
@@ -1288,7 +1474,7 @@ function App() {
         </div>
       </header>
 
-      <section className="stage" aria-label={ui.receivedWords}>
+      <section className="stage" aria-label={ui.receivedWords} aria-live="polite" aria-relevant="additions text">
         {hasWords ? (
           <div className="word-stream">
             {displayWords.map((word) => {
@@ -1402,9 +1588,13 @@ function App() {
             </svg>
           </button>
         </div>
-        {displayError && (
-          <div className="composer-footer">
-            <span className="error">{displayError}</span>
+        {(displayError || (!inactive && !connected)) && (
+          <div className="composer-footer" role="status" aria-live="polite">
+            {displayError ? (
+              <span className="error">{displayError}</span>
+            ) : (
+              <span>{ui.statusConnecting}</span>
+            )}
           </div>
         )}
       </form>

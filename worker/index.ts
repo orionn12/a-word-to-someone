@@ -99,8 +99,10 @@ type AccessKey = JsonWebKey & { kid?: string }
 const PUBLIC_HOST = 'a-word-to-someone.studio-orionn.com'
 const ADMIN_HOST = 'admin.a-word-to-someone.studio-orionn.com'
 const ACCESS_KEY_CACHE_MS = 60 * 60 * 1000
+const MAINTENANCE_CACHE_MS = 5000
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000
 let accessKeyCache: { keys: AccessKey[]; fetchedAt: number } | null = null
+let maintenanceCache: { active: boolean; checkedAt: number } | null = null
 function maintenancePage(request: Request) {
   const acceptsJapanese = /^ja(?:[-,;]|$)/.test(request.headers.get('accept-language')?.trim().toLowerCase() || '')
   const language = acceptsJapanese ? 'ja' : 'en'
@@ -450,10 +452,19 @@ async function hasAdminAccess(request: Request, env: Env) {
 }
 
 async function getMaintenanceMode(env: Env) {
+  // Without this, every request, including each static asset of a page load, costs one
+  // Durable Object round trip. Switching maintenance on therefore takes effect within
+  // MAINTENANCE_CACHE_MS for page loads; websockets and the room itself are never cached.
+  if (maintenanceCache && Date.now() - maintenanceCache.checkedAt < MAINTENANCE_CACHE_MS) {
+    return maintenanceCache.active
+  }
+
   const id = env.ROOM.idFromName('global')
   const response = await env.ROOM.get(id).fetch('https://a-word-to-someone.internal/maintenance/status')
   const body = (await response.json()) as { active?: boolean }
-  return body.active === true
+  const active = body.active === true
+  maintenanceCache = { active, checkedAt: Date.now() }
+  return active
 }
 
 export default {
@@ -488,7 +499,10 @@ export default {
                 ? '/admin/payment-comments'
                 : '/admin/comments'
         const id = env.ROOM.idFromName('global')
-        return securedResponse(await env.ROOM.get(id).fetch(new Request(internalUrl, request)), true)
+        const response = await env.ROOM.get(id).fetch(new Request(internalUrl, request))
+        // A maintenance switch has to be visible to this isolate right away.
+        if (url.pathname === '/api/maintenance') maintenanceCache = null
+        return securedResponse(response, true)
       }
 
       if (request.method !== 'GET' && request.method !== 'HEAD') {
@@ -596,7 +610,9 @@ export default {
       ))
     }
 
-    if (await getMaintenanceMode(env)) {
+    // Hashed asset files are useless on their own and the maintenance page links none of
+    // them, so they are served without asking the room whether maintenance is on.
+    if (!url.pathname.startsWith('/assets/') && (await getMaintenanceMode(env))) {
       if (url.pathname === '/health') {
         return securedJson({ ok: true, maintenance: true })
       }
@@ -1302,6 +1318,8 @@ export class AWordToSomeoneRoom extends DurableObject {
       return
     }
 
+    this.recordPostRate(client.visitorKey, now)
+
     const recentPosts = sqlRows<{ count: number }>(
       this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM post_activity WHERE created_at >= ?', now - POST_ACTIVITY_WINDOW_MS),
     )[0]?.count ?? 0
@@ -1526,9 +1544,11 @@ export class AWordToSomeoneRoom extends DurableObject {
         ),
       )[0]?.count ?? 0,
     )
-    if (count >= RATE_LIMIT) return true
+    return count >= RATE_LIMIT
+  }
+
+  private recordPostRate(senderKey: string, now: number) {
     this.ctx.storage.sql.exec('INSERT INTO post_rate_events (sender_key, created_at) VALUES (?, ?)', senderKey, now)
-    return false
   }
 
   private sendError(ws: WebSocket, code: string, message: string) {

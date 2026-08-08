@@ -6,7 +6,7 @@ import AdminApp from './AdminApp.tsx'
 
 const isAdmin =
   location.hostname === 'admin.a-word-to-someone.studio-orionn.com' ||
-  new URLSearchParams(location.search).has('admin')
+  (import.meta.env.DEV && new URLSearchParams(location.search).has('admin'))
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

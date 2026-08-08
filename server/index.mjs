@@ -53,7 +53,20 @@ const MAX_REPLY_EMAIL_LENGTH = 254
 const REPLY_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i
 
 function isAllowedDevelopmentOrigin(origin) {
-  return !origin || origin === `http://localhost:${PORT}` || origin === 'http://localhost:5173' || origin === 'http://127.0.0.1:5173'
+  if (!origin) return true
+  try {
+    const url = new URL(origin)
+    return (url.protocol === 'http:' || url.protocol === 'https:') && (url.hostname === 'localhost' || url.hostname === '127.0.0.1')
+  } catch {
+    return false
+  }
+}
+
+function normalizeVisitorKey(value) {
+  const key = String(value ?? '').trim()
+  if (!key || key === '::1' || key === '::ffff:127.0.0.1') return '127.0.0.1'
+  if (key.startsWith('::ffff:')) return key.slice('::ffff:'.length)
+  return key
 }
 
 function sanitizeComment(value) {
@@ -350,6 +363,11 @@ function sendSnapshot(ws) {
 function cleanup(now) {
   postActivity = postActivity.filter((time) => now - time < POST_ACTIVITY_WINDOW_MS)
   banReports = banReports.filter((report) => now - report.createdAt < 24 * 60 * 60 * 1000)
+  const currentDay = Math.floor(now / (24 * 60 * 60 * 1000))
+  for (const key of reporterLimits) {
+    const day = Number(String(key).split(':').at(-1))
+    if (!Number.isFinite(day) || day < currentDay - 1) reporterLimits.delete(key)
+  }
   for (const [key, delivery] of deliveries) {
     if (delivery.expiresAt < now) deliveries.delete(key)
   }
@@ -393,13 +411,16 @@ function broadcastStats() {
   for (const ws of clients.keys()) send(ws, payload)
 }
 
-function isRateLimited(senderKey) {
-  const now = Date.now()
+function isRateLimited(senderKey, now = Date.now()) {
   const recent = (postRateEvents.get(senderKey) || []).filter((time) => now - time < RATE_WINDOW_MS)
-  if (recent.length >= RATE_LIMIT) return true
+  postRateEvents.set(senderKey, recent)
+  return recent.length >= RATE_LIMIT
+}
+
+function recordPostRate(senderKey, now = Date.now()) {
+  const recent = (postRateEvents.get(senderKey) || []).filter((time) => now - time < RATE_WINDOW_MS)
   recent.push(now)
   postRateEvents.set(senderKey, recent)
-  return false
 }
 
 wss.on('connection', (ws, req) => {
@@ -415,7 +436,9 @@ wss.on('connection', (ws, req) => {
   const client = {
     id: randomUUID(),
     country: req.headers['cf-ipcountry']?.toString() || 'unknown',
-    visitorKey: req.headers['x-forwarded-for']?.toString().split(',')[0].trim() || req.socket.remoteAddress || randomUUID(),
+    visitorKey: normalizeVisitorKey(
+      req.headers['x-forwarded-for']?.toString().split(',')[0].trim() || req.socket.remoteAddress || randomUUID(),
+    ),
     active: true,
     lastReceivedAt: 0,
   }
@@ -512,7 +535,7 @@ wss.on('connection', (ws, req) => {
       sendError(ws, 'sender_banned', `この回線からの送信は${new Date(state.bannedUntil).toLocaleDateString('ja-JP')}まで停止されています。`)
       return
     }
-    if (isRateLimited(client.visitorKey)) {
+    if (isRateLimited(client.visitorKey, now)) {
       sendError(ws, 'rate_limited', '続けて送信するには、少し時間をおいてください。')
       return
     }
@@ -531,6 +554,7 @@ wss.on('connection', (ws, req) => {
       sendError(ws, 'no_active_listeners', 'いまは受け取れる人がいません。')
       return
     }
+    recordPostRate(client.visitorKey, now)
     words = [...words, {
       id: randomUUID(),
       text,

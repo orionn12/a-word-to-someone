@@ -15,8 +15,8 @@
 
 Before accepting real payments, the operator must complete and keep these controls enabled:
 
-1. In Cloudflare Zero Trust, require independent MFA for `admin.a-word-to-someone.studio-orionn.com` and enroll at least one authenticator plus a backup method.
-2. Keep the Cloudflare Access policy limited to the operator's email address. Review admin access and MFA devices at least monthly.
+1. Keep the Cloudflare account protected with two-step verification and store its recovery codes securely. Do not share Cloudflare or Stripe credentials.
+2. Keep the Cloudflare Access policy for `admin.a-word-to-someone.studio-orionn.com` limited to the operator's approved identity-provider email address. Review admin access and active sessions at least monthly.
 3. Keep Windows security updates and Microsoft Defender real-time protection enabled on development devices. Run a full scan before releases and after a suspected compromise.
 4. Use only Stripe-hosted payment pages. Confirm Stripe Radar protections and required authentication settings in Stripe before making a link public.
 5. Review the weekly GitHub Actions dependency audit and passive OWASP ZAP public-site baseline report, plus Dependabot pull requests. Resolve high-severity audit findings before deployment.

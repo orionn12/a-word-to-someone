@@ -573,7 +573,6 @@ textarea:focus-visible {
   transform-origin: center;
 }
 
-.sender-heart::after,
 .sender-heart::after {
   content: '\2665';
   font-size: 21px;
