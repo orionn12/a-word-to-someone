@@ -1531,7 +1531,7 @@ function App() {
               return (
                 <article className="word-item" key={word.id} tabIndex={-1} aria-label={ui.receivedWords}>
                   <div className="word-body">
-                    <p>{showOriginal ? word.text : word.displayText}</p>
+                    <p className="word-text">{showOriginal ? word.text : word.displayText}</p>
                     <div className="word-meta">
                       {countryName && <span>{ui.sentFrom.replace('{country}', countryName)}</span>}
                       <span>

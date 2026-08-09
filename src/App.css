@@ -97,24 +97,31 @@
 .stage {
   width: min(920px, calc(100% - 36px));
   margin: 0 auto;
+  min-height: 0;
   display: grid;
   align-content: center;
   padding: 28px 0 190px;
+  overflow: hidden;
 }
 
 .word-stream {
   width: 100%;
-  max-height: min(62svh, 640px);
+  min-height: 0;
+  max-height: 100%;
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
   gap: 14px;
-  overflow: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 2px 8px 2px 2px;
   user-select: none;
   -webkit-user-select: none;
 }
 
 .word-item {
+  flex: 0 0 auto;
   user-select: none;
   -webkit-user-select: none;
   padding: 18px 22px;
@@ -137,9 +144,15 @@
 .word-item p {
   margin: 0;
   color: #f7f7f2;
-  font-size: clamp(26px, 4vw, 54px);
-  line-height: 1.16;
+  max-height: min(30svh, 260px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 8px;
+  font-size: clamp(22px, 2.7vw, 40px);
+  line-height: 1.28;
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  scrollbar-color: #77776f transparent;
 }
 
 .word-meta {
@@ -549,7 +562,25 @@ textarea:focus-visible {
   }
 
   .stage {
-    padding-bottom: 230px;
+    width: min(100% - 24px, 920px);
+    padding: 18px 0 220px;
+  }
+
+  .word-stream {
+    gap: 10px;
+    padding-right: 5px;
+  }
+
+  .word-item {
+    padding: 16px;
+    border-radius: 14px;
+  }
+
+  .word-item p {
+    max-height: min(32svh, 250px);
+    padding-right: 5px;
+    font-size: clamp(20px, 5.7vw, 28px);
+    line-height: 1.32;
   }
 
   .composer-main {
