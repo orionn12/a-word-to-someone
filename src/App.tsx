@@ -213,7 +213,7 @@ const TEXT_JA = {
   autoVoiceOff: '\u81ea\u52d5\u8aad\u307f\u4e0a\u3052\u30aa\u30d5',
   close: '\u9589\u3058\u308b',
   deliveryCount: '{count}\u4eba\u306b\u5c4a\u304d\u307e\u3057\u305f',
-  banConfirm: '\u3053\u306e\u9001\u4fe1\u8005\u3092\u7981\u6b62\u8a2d\u5b9a\u306b\u3057\u307e\u3059\u304b\uff1f\n\u7981\u6b62\u8a2d\u5b9a\u306f1\u65e51\u56de\u307e\u3067\u3067\u3059\u3002',
+  banConfirm: '\u3053\u306e\u9001\u4fe1\u8005\u3092\u5b89\u5168\u4e0a\u306e\u7406\u7531\u3067\u7981\u6b62\u8a2d\u5b9a\u306b\u3057\u307e\u3059\u304b\uff1f\n\u7981\u6b62\u8a2d\u5b9a\u306f1\u4eba\u306b\u3064\u304d1\u65e51\u56de\u307e\u3067\u3067\u3059\u3002\u7570\u306a\u308b\u5229\u7528\u8005\u304b\u3089\u540c\u3058\u9001\u4fe1\u8005\u307824\u6642\u9593\u4ee5\u5185\u306b5\u4ef6\u96c6\u307e\u308b\u3068\u3001\u305d\u306e\u9001\u4fe1\u8005\u306f\u4e00\u5b9a\u671f\u9593\u9001\u4fe1\u3067\u304d\u306a\u304f\u306a\u308a\u307e\u3059\u3002\n\u505c\u6b62\u671f\u9593\u306f\u7e70\u308a\u8fd4\u3057\u306b\u3088\u308a3\u65e5\u30017\u65e5\u300114\u65e5\u300130\u65e5\u3078\u6bb5\u968e\u7684\u306b\u5ef6\u9577\u3055\u308c\u307e\u3059\u3002\n\u610f\u898b\u306e\u9055\u3044\u3084\u5358\u306a\u308b\u4e0d\u5feb\u611f\u3060\u3051\u3067\u306e\u4f7f\u7528\u306f\u907f\u3051\u3066\u304f\u3060\u3055\u3044\u3002',
 }
 
 type UiText = { [Key in keyof typeof TEXT_JA]: string }
@@ -292,7 +292,8 @@ const TEXT_EN: UiText = {
   autoVoiceOff: 'Auto speech off',
   close: 'Close',
   deliveryCount: 'Reached {count} people',
-  banConfirm: 'Report this sender for safety?\nA safety report can be sent once per day.',
+  banConfirm:
+    'Report this sender for a safety issue?\nEach person can send one safety report per day. If five reports from different users are received for the same sender within 24 hours, that sender is temporarily prevented from sending.\nRepeat restrictions escalate to 3, 7, 14, and 30 days.\nDo not use this for ordinary disagreement or mere dislike.',
 }
 
 const CURRENT_PRIVACY_POLICY_JA = [
@@ -818,7 +819,8 @@ function App() {
         pendingFeedbackRef.current &&
         (payload.code === 'feedback_expired' ||
           payload.code === 'feedback_already_sent' ||
-          payload.code === 'ban_limit_reached')
+          payload.code === 'ban_limit_reached' ||
+          payload.code === 'ban_sender_already_reported')
       ) {
         const failedWordId = pendingFeedbackRef.current.wordId
         pendingFeedbackRef.current = null

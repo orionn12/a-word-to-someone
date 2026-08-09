@@ -1489,6 +1489,19 @@ export class AWordToSomeoneRoom extends DurableObject {
       return
     }
 
+    const alreadyReportedSender = sqlRows<{ count: number }>(
+      this.ctx.storage.sql.exec(
+        'SELECT COUNT(*) AS count FROM ban_reports WHERE sender_key = ? AND reporter_key = ? AND created_at >= ?',
+        delivery.sender_key,
+        client.visitorKey,
+        now - 24 * 60 * 60 * 1000,
+      ),
+    )[0]?.count ?? 0
+    if (Number(alreadyReportedSender) > 0) {
+      this.sendError(ws, 'ban_sender_already_reported', '同じ送信者への禁止設定は24時間に1回までです。')
+      return
+    }
+
     const today = dayNumber(now)
     this.ctx.storage.sql.exec(
       'INSERT OR IGNORE INTO reporter_daily_limits (reporter_key, report_day) VALUES (?, ?)',
