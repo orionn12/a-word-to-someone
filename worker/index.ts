@@ -690,7 +690,9 @@ export class AWordToSomeoneRoom extends DurableObject {
 
   async alarm() {
     this.createTables()
-    this.cleanupTransientData(Date.now())
+    const now = Date.now()
+    this.cleanupTransientData(now)
+    await this.distributeAvailableWords(now)
     await this.scheduleCleanup()
   }
 
@@ -777,7 +779,7 @@ export class AWordToSomeoneRoom extends DurableObject {
     this.recordDailyConnection(now)
     this.cleanupTransientData(now)
     this.sendSnapshot(server)
-    this.distributeAvailableWords()
+    await this.distributeAvailableWords()
 
     return new Response(null, { status: 101, webSocket: client })
   }
@@ -816,7 +818,7 @@ export class AWordToSomeoneRoom extends DurableObject {
       client.active = Boolean(payload.active)
       this.saveClient(ws, client)
       this.sendSnapshot(ws)
-      this.distributeAvailableWords()
+      await this.distributeAvailableWords()
       return
     }
 
@@ -830,7 +832,7 @@ export class AWordToSomeoneRoom extends DurableObject {
       return
     }
 
-    this.handlePost(ws, client, payload)
+    await this.handlePost(ws, client, payload)
   }
 
   webSocketClose(ws: WebSocket) {
@@ -1011,7 +1013,14 @@ export class AWordToSomeoneRoom extends DurableObject {
   }
 
   private async scheduleCleanup() {
-    await this.ctx.storage.setAlarm(Date.now() + CLEANUP_ALARM_MS)
+    await this.scheduleAlarmAt(Date.now() + CLEANUP_ALARM_MS)
+  }
+
+  private async scheduleAlarmAt(when: number) {
+    const currentAlarm = await this.ctx.storage.getAlarm()
+    if (currentAlarm === null || when < currentAlarm) {
+      await this.ctx.storage.setAlarm(when)
+    }
   }
 
   private isMaintenanceMode() {
@@ -1300,7 +1309,7 @@ export class AWordToSomeoneRoom extends DurableObject {
     })
   }
 
-  private handlePost(ws: AttachedWebSocket, client: ClientState, payload: Extract<IncomingPayload, { type: 'post' }>) {
+  private async handlePost(ws: AttachedWebSocket, client: ClientState, payload: Extract<IncomingPayload, { type: 'post' }>) {
     const now = Date.now()
     this.cleanupTransientData(now)
 
@@ -1328,19 +1337,14 @@ export class AWordToSomeoneRoom extends DurableObject {
       return
     }
 
-    const eligibleListeners = [...this.clients.values()].filter(
-      (candidate) =>
-        candidate.active &&
-        candidate.visitorKey !== client.visitorKey &&
-        now - candidate.lastReceivedAt >= RECEIVE_COOLDOWN_MS,
-    )
+    const recipientCapacity = this.activeRecipientCapacity(client.visitorKey)
 
     this.recordPostRate(client.visitorKey, now)
 
     const recentPosts = sqlRows<{ count: number }>(
       this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM post_activity WHERE created_at >= ?', now - POST_ACTIVITY_WINDOW_MS),
     )[0]?.count ?? 0
-    const targetDeliveries = this.deliveryTarget(Number(recentPosts), eligibleListeners.length, Number(senderState.likes))
+    const targetDeliveries = this.deliveryTarget(Number(recentPosts), recipientCapacity, Number(senderState.likes))
 
     const queued = sqlRows<{ count: number }>(this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM messages'))[0]?.count ?? 0
     if (Number(queued) >= MAX_PENDING_WORDS) {
@@ -1376,21 +1380,35 @@ export class AWordToSomeoneRoom extends DurableObject {
     this.recordDailyMessage(now)
 
     this.send(ws, { type: 'posted', serverTime: now, profile: { likes: Number(senderState.likes) } })
-    this.distributeAvailableWords()
+    await this.distributeAvailableWords(now)
   }
 
-  private deliveryTarget(recentPosts: number, eligibleListeners: number, likes: number) {
-    let target = recentPosts === 0 ? 10 : recentPosts < Math.max(2, eligibleListeners) ? 6 : recentPosts < eligibleListeners * 2 ? 3 : 1
+  private activeRecipientCapacity(senderKey: string) {
+    return new Set(
+      [...this.clients.values()]
+        .filter((client) => client.active && client.visitorKey !== senderKey)
+        .map((client) => client.visitorKey),
+    ).size
+  }
+
+  private deliveryTarget(recentPosts: number, recipientCapacity: number, likes: number) {
+    const capacity = Math.max(1, recipientCapacity)
+    let target = recentPosts === 0 ? 10 : recentPosts < Math.max(2, capacity) ? 6 : recentPosts < capacity * 2 ? 3 : 1
     if (likes >= 15) target += 2
     else if (likes >= 5) target += 1
-    return Math.min(MAX_DELIVERIES_PER_WORD, target)
+    return Math.min(MAX_DELIVERIES_PER_WORD, capacity, target)
   }
 
-  private distributeAvailableWords() {
-    const now = Date.now()
+  private async distributeAvailableWords(now = Date.now()) {
     for (const word of this.getMessages()) {
       let deliveredCount = Number(word.delivery_count)
-      if (deliveredCount >= Number(word.target_deliveries)) {
+      const currentTarget = Number(word.target_deliveries)
+      const reachableTarget = Math.max(deliveredCount, Math.min(currentTarget, Math.max(1, this.activeRecipientCapacity(word.sender_key))))
+      if (reachableTarget !== currentTarget) {
+        this.ctx.storage.sql.exec('UPDATE messages SET target_deliveries = ? WHERE id = ?', reachableTarget, word.id)
+      }
+
+      if (deliveredCount >= reachableTarget) {
         this.ctx.storage.sql.exec('DELETE FROM messages WHERE id = ?', word.id)
         continue
       }
@@ -1406,7 +1424,7 @@ export class AWordToSomeoneRoom extends DurableObject {
         if (client.visitorKey === word.sender_key) continue
         if (deliveredKeys.has(client.visitorKey)) continue
         if (now - client.lastReceivedAt < RECEIVE_COOLDOWN_MS) continue
-        if (deliveredCount >= Number(word.target_deliveries)) break
+        if (deliveredCount >= reachableTarget) break
 
         deliveredKeys.add(client.visitorKey)
         deliveredCount += 1
@@ -1428,12 +1446,38 @@ export class AWordToSomeoneRoom extends DurableObject {
         })
       }
 
-      if (deliveredCount >= Number(word.target_deliveries)) {
+      if (deliveredCount >= reachableTarget) {
         this.ctx.storage.sql.exec('DELETE FROM messages WHERE id = ?', word.id)
       }
     }
 
+    await this.scheduleNextDistribution(now)
     this.broadcastStats()
+  }
+
+  private async scheduleNextDistribution(now: number) {
+    let nextDeliveryAt: number | null = null
+
+    for (const word of this.getMessages()) {
+      if (Number(word.delivery_count) >= Number(word.target_deliveries)) continue
+
+      const deliveredKeys = new Set(
+        sqlRows<{ recipient_key: string }>(
+          this.ctx.storage.sql.exec('SELECT recipient_key FROM deliveries WHERE word_id = ?', word.id),
+        ).map((delivery) => delivery.recipient_key),
+      )
+
+      for (const client of this.clients.values()) {
+        if (!client.active || client.visitorKey === word.sender_key || deliveredKeys.has(client.visitorKey)) continue
+        const availableAt = client.lastReceivedAt + RECEIVE_COOLDOWN_MS
+        if (availableAt <= now) continue
+        nextDeliveryAt = nextDeliveryAt === null ? availableAt : Math.min(nextDeliveryAt, availableAt)
+      }
+    }
+
+    if (nextDeliveryAt !== null) {
+      await this.scheduleAlarmAt(nextDeliveryAt)
+    }
   }
 
   private handleFeedback(

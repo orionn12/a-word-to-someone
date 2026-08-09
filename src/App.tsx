@@ -170,7 +170,7 @@ const TEXT_JA = {
   tagline: '\u305d\u306e\u4e00\u8a00\u304c\u8ab0\u304b\u306b\u5c4a\u304f',
   showOriginal: '\u539f\u6587',
   showTranslation: '\u7ffb\u8a33\u6587',
-  sentFrom: '{country}\u304b\u3089',
+  sentFrom: '{country}\u304b\u3089\u5c4a\u304d\u307e\u3057\u305f',
   takeOver: '\u3053\u306e\u30bf\u30d6\u3067\u4f7f\u3046',
   ban: '\u7981\u6b62\u8a2d\u5b9a',
   banSent: '\u7981\u6b62\u8a2d\u5b9a\u6e08\u307f',
@@ -213,7 +213,6 @@ const TEXT_JA = {
   autoVoiceOn: '\u81ea\u52d5\u8aad\u307f\u4e0a\u3052\u30aa\u30f3',
   autoVoiceOff: '\u81ea\u52d5\u8aad\u307f\u4e0a\u3052\u30aa\u30d5',
   close: '\u9589\u3058\u308b',
-  deliveryCount: '{count}\u4eba\u306b\u5c4a\u304d\u307e\u3057\u305f',
   banConfirm: '\u3053\u306e\u9001\u4fe1\u8005\u3092\u5b89\u5168\u4e0a\u306e\u7406\u7531\u3067\u7981\u6b62\u8a2d\u5b9a\u306b\u3057\u307e\u3059\u304b\uff1f\n\u7981\u6b62\u8a2d\u5b9a\u304c\u8907\u6570\u306e\u5229\u7528\u8005\u304b\u3089\u4e00\u5b9a\u671f\u9593\u4e2d\u306b\u4e00\u5b9a\u6570\u96c6\u307e\u308b\u3068\u3001\u8a72\u5f53\u3059\u308b\u9001\u4fe1\u8005\u306f\u4e00\u5b9a\u671f\u9593\u9001\u4fe1\u3067\u304d\u306a\u304f\u306a\u308a\u307e\u3059\u3002\n\u610f\u898b\u306e\u9055\u3044\u3084\u5358\u306a\u308b\u4e0d\u5feb\u611f\u3060\u3051\u3067\u306e\u4f7f\u7528\u306f\u907f\u3051\u3066\u304f\u3060\u3055\u3044\u3002',
 }
 
@@ -293,7 +292,6 @@ const TEXT_EN: UiText = {
   autoVoiceOn: 'Auto speech on',
   autoVoiceOff: 'Auto speech off',
   close: 'Close',
-  deliveryCount: 'Reached {count} people',
   banConfirm:
     'Report this sender for a safety issue?\nIf safety reports accumulate from multiple people over a period of time, the sender may be temporarily prevented from sending.\nDo not use this for ordinary disagreement or mere dislike.',
 }
@@ -1534,9 +1532,6 @@ function App() {
                     <p className="word-text">{showOriginal ? word.text : word.displayText}</p>
                     <div className="word-meta">
                       {countryName && <span>{ui.sentFrom.replace('{country}', countryName)}</span>}
-                      <span>
-                        {ui.deliveryCount.replace('{count}', `${word.deliveredCount}/${word.maxDeliveries}`)}
-                      </span>
                       {canShowOriginal && (
                         <button
                           className="word-original-toggle"
