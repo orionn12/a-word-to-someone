@@ -656,6 +656,7 @@ function App() {
   const [showOriginalByWord, setShowOriginalByWord] = useState<Record<string, boolean>>({})
   const [voicePlayback, setVoicePlayback] = useState(false)
   const [senderLikes, setSenderLikes] = useState(0)
+  const [likeBurstKey, setLikeBurstKey] = useState(0)
   const [feedbackByWord, setFeedbackByWord] = useState<Record<string, 'like' | 'ban'>>({})
   const [dialog, setDialog] = useState<'privacy' | 'comment' | 'support' | null>(null)
   const [policyParagraphs, setPolicyParagraphs] = useState<string[]>([])
@@ -680,6 +681,8 @@ function App() {
   const maintenanceRef = useRef(maintenance)
   const acceptedRef = useRef(accepted)
   const pendingFeedbackRef = useRef<{ wordId: string; action: 'like' | 'ban' } | null>(null)
+  const senderLikesRef = useRef(0)
+  const senderLikesInitializedRef = useRef(false)
   const tabIdRef = useRef(createTabId())
   const releasedRef = useRef(false)
   const claimedAtRef = useRef(0)
@@ -776,6 +779,16 @@ function App() {
     scheduleIdleTimer()
   }
 
+  function syncSenderLikes(nextLikes: number) {
+    const normalizedLikes = Math.max(0, Number(nextLikes) || 0)
+    if (senderLikesInitializedRef.current && normalizedLikes > senderLikesRef.current) {
+      setLikeBurstKey((current) => current + 1)
+    }
+    senderLikesInitializedRef.current = true
+    senderLikesRef.current = normalizedLikes
+    setSenderLikes(normalizedLikes)
+  }
+
   function handleSocketMessage(event: MessageEvent) {
     let payload: ServerPayload
     try {
@@ -787,7 +800,7 @@ function App() {
     }
     if (payload.type === 'state') {
       // Presence/state snapshots only refresh profile. Received words stay local.
-      setSenderLikes(payload.profile.likes)
+      syncSenderLikes(payload.profile.likes)
     }
     if (payload.type === 'word') {
       setWords((current) =>
@@ -797,7 +810,7 @@ function App() {
       )
     }
     if (payload.type === 'posted') {
-      setSenderLikes(payload.profile.likes)
+      syncSenderLikes(payload.profile.likes)
     }
     if (payload.type === 'feedback') {
       pendingFeedbackRef.current = null
@@ -1489,7 +1502,9 @@ function App() {
         </div>
         <div className="top-right">
           <div className="sender-likes" title={ui.senderLikesTitle}>
-            <span className="sender-heart" aria-hidden="true" /> {senderLikes}
+            <span className={likeBurstKey ? 'sender-likes-content is-bursting' : 'sender-likes-content'} key={likeBurstKey}>
+              <span className="sender-heart" aria-hidden="true" /> {senderLikes}
+            </span>
           </div>
           <div className="top-actions" aria-label={ui.controlsLabel}>
             <button className="top-icon privacy-icon" type="button" onClick={() => setDialog('privacy')} title={ui.privacyButton} aria-label={ui.privacyButton}>
