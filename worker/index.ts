@@ -195,8 +195,9 @@ function createId() {
 function sanitizeText(value: unknown) {
   return String(value ?? '')
     .normalize('NFKC')
-    .replace(/[\p{Cc}\u200b-\u200f\u2060\ufeff]/gu, '')
-    .replace(/\s+/g, ' ')
+    .replace(/\r\n?/g, '\n')
+    .replace(/[^\S\n]+/g, ' ')
+    .replace(/[\p{Cc}\u200b-\u200f\u2060\ufeff]/gu, (char) => (char === '\n' ? '\n' : ''))
     .trim()
     .slice(0, MAX_TEXT_LENGTH)
 }

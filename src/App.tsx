@@ -1601,12 +1601,6 @@ function App() {
             rows={1}
             disabled={inactive}
             onChange={(event) => updateText(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.shiftKey) {
-                event.preventDefault()
-                sendCurrentWord()
-              }
-            }}
           />
           <button
             className={listening ? 'icon-button mic-button active listening' : 'icon-button mic-button'}

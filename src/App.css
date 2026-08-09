@@ -124,11 +124,16 @@
   gap: 14px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   padding: 2px 8px 140px 2px;
   touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
+}
+
+.word-stream::-webkit-scrollbar {
+  display: none;
 }
 
 .word-item {
@@ -155,15 +160,10 @@
 .word-item p {
   margin: 0;
   color: #f7f7f2;
-  max-height: min(30svh, 260px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding-right: 8px;
   font-size: clamp(22px, 2.7vw, 40px);
   line-height: 1.28;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-  scrollbar-color: #77776f transparent;
 }
 
 .word-meta {
@@ -588,8 +588,6 @@ textarea:focus-visible {
   }
 
   .word-item p {
-    max-height: min(32svh, 250px);
-    padding-right: 5px;
     font-size: clamp(20px, 5.7vw, 28px);
     line-height: 1.32;
   }
