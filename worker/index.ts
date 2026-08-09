@@ -1335,11 +1335,6 @@ export class AWordToSomeoneRoom extends DurableObject {
         now - candidate.lastReceivedAt >= RECEIVE_COOLDOWN_MS,
     )
 
-    if (eligibleListeners.length === 0) {
-      this.sendError(ws, 'no_active_listeners', 'いまは受け取れる人がいません。')
-      return
-    }
-
     this.recordPostRate(client.visitorKey, now)
 
     const recentPosts = sqlRows<{ count: number }>(
@@ -1349,9 +1344,14 @@ export class AWordToSomeoneRoom extends DurableObject {
 
     const queued = sqlRows<{ count: number }>(this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM messages'))[0]?.count ?? 0
     if (Number(queued) >= MAX_PENDING_WORDS) {
-      this.ctx.storage.sql.exec(
-        'DELETE FROM messages WHERE id IN (SELECT id FROM messages ORDER BY created_at ASC LIMIT 1)',
-      )
+      const oldestMessage = sqlRows<{ id: string }>(
+        this.ctx.storage.sql.exec('SELECT id FROM messages ORDER BY created_at ASC LIMIT 1'),
+      )[0]
+
+      if (oldestMessage) {
+        this.ctx.storage.sql.exec('DELETE FROM deliveries WHERE word_id = ?', oldestMessage.id)
+        this.ctx.storage.sql.exec('DELETE FROM messages WHERE id = ?', oldestMessage.id)
+      }
     }
 
     const word: MessageRow = {
