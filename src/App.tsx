@@ -162,6 +162,7 @@ const TEXT_JA = {
   noticeEyebrow: '\u56fd\u5185\u5411\u3051\u30b5\u30f3\u30d7\u30eb',
   paused: '\u4e00\u6642\u505c\u6b62\u4e2d',
   secretBlocked: '\u79d8\u5bc6\u60c5\u5831\u3001\u8a8d\u8a3c\u60c5\u5831\u3001\u30ad\u30fc\u3001\u500b\u4eba\u8b58\u5225\u60c5\u5831\u306f\u9001\u4fe1\u3067\u304d\u307e\u305b\u3093\u3002',
+  serverError: '\u51e6\u7406\u3092\u5b8c\u4e86\u3067\u304d\u307e\u305b\u3093\u3067\u3057\u305f\u3002\u3057\u3070\u3089\u304f\u3057\u3066\u304b\u3089\u3082\u3046\u4e00\u5ea6\u304a\u8a66\u3057\u304f\u3060\u3055\u3044\u3002',
   send: '\u9001\u4fe1',
   senderLikes: '\u3044\u3044\u306d',
   start: '\u7406\u89e3\u3057\u3066\u306f\u3058\u3081\u308b',
@@ -241,6 +242,7 @@ const TEXT_EN: UiText = {
   noticeEyebrow: 'A quiet public space',
   paused: 'Paused',
   secretBlocked: 'Confidential, authentication, key, and personal-identification information cannot be sent.',
+  serverError: 'Something went wrong. Please try again shortly.',
   send: 'Send',
   senderLikes: 'Likes',
   start: 'I understand, start',
@@ -297,18 +299,18 @@ const TEXT_EN: UiText = {
 }
 
 const CURRENT_PRIVACY_POLICY_JA = [
-  'このサービスは、短い言葉を不特定の他の利用者に届ける公開型のサービスです。登録やログインは必要ありませんが、送信した言葉と送信元の国・地域ラベルは、配信先の利用者に表示されます。個人情報、機密情報、パスワード、認証コード、決済情報は投稿しないでください。',
-  '送信語は、配信対象への送付が完了すると削除されます。配信待ちの言葉も24時間で削除されます。ただし、配信先の画面表示、スクリーンショット、転記などを運営が完全に防ぐことはできません。このサービスは秘密の連絡手段ではありません。',
-  '不正利用の防止のため、接続元IPアドレスから復元できない識別子を作成し、送信制限、ハート、禁止設定の集計に使用します。通常の言葉の送信には、このサービスが接続元IPアドレスを保存しません。',
-  '国・地域情報はCloudflareが提供する接続情報から取得し、配信、国・地域ラベル、接続数の集計に使用します。これは国籍、住所、正確な位置、言語を示すものではなく、誤差を含む場合があります。',
-  '当サービスはCloudflareのホスティングおよびセキュリティ機能を利用しています。Cloudflareはサービス提供、障害対応および不正利用対策のため、接続に関する技術情報を処理する場合があります。',
-  'このページの表示は、ブラウザの言語に合わせて自動翻訳を試みます。受信した言葉も自動翻訳を試みますが、翻訳機能はブラウザの提供状況に依存し、翻訳されない、英語表示になる、または誤訳となる場合があります。言葉には原文を表示する操作を用意しています。',
-  'リンク、連絡先、ファイル名・パス、認証情報、攻撃コード、脅迫・暴力・性的損取・自傷・詐欺・犯罪の実行につながる内容は自動的に送信を拒否する場合があります。この判定は完全ではなく、不適切な内容の表示を保証するものではありません。',
-  '制作者への通常コメントと、支援・決済・返金・個人情報に関するメッセージは、本文、国・地域、接続元IPアドレス、送信時刻を、不正利用対応、サポート、運営改善のために保存します。IPアドレスは90日後に削除し、コメントと決済関連メッセージは最大6か月で削除します。通常コメントは返信用ではありません。返信が必要な決済・返金・個人情報に関する連絡のみ、任意で返信先メールアドレスを入力できます。',
-  '現時点で、通常の言葉、国・地域、派生識別子、コメントまたは接続元IPアドレスを、広告の個別ターゲティングまたは第三者への販売目的に使用しません。将来この取扱いを変更する場合は、本ポリシーを更新します。',
-  '運営支援の決済はStripeが提供する外部の決済ページで行われます。当サービスはカード番号やCVCを取得・保存しません。決済に関するデータの扱いはStripeのポリシーにも従います。',
-  '利用者は、第三者の著作権、商標権、肖像権、プライバシーその他の権利を侵害する内容を投稿してはいけません。法令上必要な場合、不正利用への対応、または正当な権利侵害の申し立てがある場合は、必要な範囲で情報を確認・提供することがあります。',
-  '個人情報の取扱いまたは存在するコメントに関する問い合わせは、返信先メールアドレスを入力したうえで、決済・返金・個人情報に関するメッセージからご連絡ください。本ポリシーは全ての法律上の結論を保証するものではなく、お住まいの地域で適用される法律が併せて適用されます。',
+  'このサービスは、短い言葉を他の利用者に届ける公開型サービスです。アカウント登録は必要ありませんが、言葉と送信元の国・地域ラベルは受信者に表示されます。個人情報、機密情報、パスワード、認証コード、決済情報は投稿しないでください。',
+  '送信した言葉は選ばれた受信者への配信後に削除されます。配信されなかった待機中の言葉も24時間後に削除されます。ただし、受信者による閲覧、保存、再送を運営が完全に防ぐことはできません。このサービスは非公開の連絡手段ではありません。',
+  '不正利用を防ぐため、接続元IPアドレスから復元できない識別子を作り、送信制限、ハート、禁止設定の集計に使用します。通常の言葉の送信について、接続元IPアドレスそのものは保存しません。',
+  '国・地域情報はCloudflareが提供する接続情報から取得し、配信、国・地域ラベル、接続数の表示に使用します。国籍、住所、正確な位置、使用言語を示すものではなく、不正確な場合があります。',
+  'このサービスはCloudflareのホスティングおよびセキュリティ機能を利用しています。Cloudflareは、サービス提供、インシデント対応、不正利用防止のために技術的な接続情報を処理する場合があります。',
+  'ページ上の案内は、ブラウザの言語に合わせて翻訳を試みます。受信した言葉も自動翻訳を試みますが、ブラウザの対応状況により利用できない場合や不正確な場合があります。翻訳できない場合は原文を表示することがあります。言葉には原文表示の操作があります。',
+  'リンク、連絡先、ファイル名やパス、認証情報、攻撃用コード、脅迫、暴力、性的搾取、自傷、詐欺、犯罪に関する内容は自動的に禁止される場合があります。これらの確認は完全ではなく、不適切な内容が表示されないことを保証するものではありません。',
+  '通常の制作者へのメッセージ、ならびに決済・返金・個人情報に関するメッセージは、不正利用対応、サポート、サービス改善のため、本文、国・地域、接続元IPアドレス、送信時刻を保存します。IPアドレスは90日後に削除し、コメントおよび決済関連メッセージは最長6か月で削除します。通常のメッセージは返信窓口ではありません。決済、返金、個人情報に関する返信が必要な場合のみ、返信先メールアドレスを入力できます。',
+  '現時点では、通常の言葉、国・地域、復元できない識別子、コメント、接続元IPアドレスを、個人向け広告配信や第三者への販売に利用しません。変更する場合は、このポリシーを更新します。',
+  '支援決済はStripeが提供する決済ページで完了します。このサービスはカード番号やCVCを取得・保存しません。決済データにはStripeのポリシーも適用されます。',
+  '利用者は、第三者の著作権、商標権、肖像権、プライバシーその他の権利を侵害する内容を投稿してはいけません。法令上必要な場合、不正利用への対応、または有効な権利侵害の申し立てに対応する場合、必要な範囲で情報を確認または開示することがあります。',
+  '個人情報に関する請求または既存のメッセージについての問い合わせは、決済・返金・個人情報に関するメッセージフォームを使い、返信先メールアドレスを入力してください。このポリシーは、すべての法域での法的結論を保証するものではありません。居住地の法律が適用される場合があります。',
 ]
 
 const CURRENT_PRIVACY_POLICY_EN = [
@@ -317,7 +319,7 @@ const CURRENT_PRIVACY_POLICY_EN = [
   'To prevent abuse, the service derives a non-reversible identifier from the connection IP address and uses it for sending limits, hearts, and safety-report aggregation. The service does not store the connection IP address for ordinary word submissions.',
   'Country or region information is obtained from connection information provided by Cloudflare and is used for delivery, country or region labels, and connection counts. It does not identify nationality, address, exact location, or language and can be inaccurate.',
   'This service uses Cloudflare hosting and security features. Cloudflare may process technical connection information to provide the service, respond to incidents, and prevent abuse.',
-  'The page attempts to translate its interface to the browser language. Received words also attempt automatic translation, but this depends on browser availability and can be unavailable, fall back to English, or be inaccurate. An original-text control is available for words.',
+  'The page attempts to translate its interface to the browser language. Received words also attempt automatic translation, but this depends on browser availability and can be unavailable or inaccurate. When translation is unavailable, the original text may be shown. An original-text control is available for words.',
   'Links, contact details, file names or paths, authentication information, attack code, and content involving threats, violence, sexual exploitation, self-harm, scams, or crime may be automatically blocked. These checks are not perfect and do not guarantee that unsuitable content will never be displayed.',
   'Ordinary creator comments and payment, refund, or privacy messages store their text, country or region, connection IP address, and submission time for abuse response, support, and service improvement. IP addresses are deleted after 90 days, and comments and payment-related messages are deleted within six months. Ordinary comments are not a reply channel. A reply email may be entered only for payment, refund, or privacy matters when a reply is needed.',
   'At this time, ordinary words, country or region, derived identifiers, comments, and connection IP addresses are not used for individual ad targeting or sold to third parties. If this changes, this policy will be updated.',
@@ -377,11 +379,11 @@ function getIdleTimeoutMs() {
 }
 
 function normalizeLanguage(language: string) {
-  return (language || 'ja').toLowerCase().split('-')[0] || 'ja'
+  return (language || 'en').toLowerCase().split('-')[0] || 'en'
 }
 
 function getTargetLanguage() {
-  return normalizeLanguage(navigator.language || 'ja-JP')
+  return normalizeLanguage(navigator.language || 'en')
 }
 
 function getCountryName(country: string, targetLanguage: string) {
@@ -549,7 +551,7 @@ function toSpeechLocale(language: string) {
     ru: 'ru-RU',
     zh: 'zh-CN',
   }
-  return locales[language] || navigator.language || 'ja-JP'
+  return locales[language] || navigator.language || 'en-US'
 }
 
 function wsUrl() {
@@ -570,9 +572,9 @@ function getSafetyBlock(value: string) {
   return SAFETY_RULES.find((rule) => rule.pattern.test(normalized) || rule.pattern.test(compact))
 }
 
-function getServerErrorMessage(code: string | undefined, message: string, ui: UiText) {
+function getServerErrorMessage(code: string | undefined, ui: UiText) {
   const key = code ? SERVER_SAFETY_ERROR_KEYS[code] : undefined
-  return key ? ui[key] : message
+  return key ? ui[key] : ui.serverError
 }
 
 function getSpeechRecognition() {
@@ -814,7 +816,7 @@ function App() {
       setFeedbackByWord({})
     }
     if (payload.type === 'error') {
-      setError(getServerErrorMessage(payload.code, payload.message, ui))
+      setError(getServerErrorMessage(payload.code, ui))
       if (
         pendingFeedbackRef.current &&
         (payload.code === 'feedback_expired' ||
@@ -1187,7 +1189,7 @@ function App() {
     if (!Recognition) return
 
     const recognition = new Recognition()
-    recognition.lang = navigator.language || 'ja-JP'
+    recognition.lang = toSpeechLocale(targetLanguage)
     recognition.interimResults = true
     recognition.continuous = true
     recognition.onresult = (event) => {
@@ -1258,15 +1260,14 @@ function App() {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ text: cleanText }),
       })
-      const payload = (await response.json().catch(() => null)) as { code?: string; error?: string } | null
+      const payload = (await response.json().catch(() => null)) as { code?: string } | null
       if (!response.ok) {
-        throw new Error(getServerErrorMessage(payload?.code, payload?.error || ui.commentSendFailed, ui))
+        throw new Error(getServerErrorMessage(payload?.code, ui))
       }
       setCommentText('')
       setCommentStatus(ui.commentSent)
-    } catch (reason) {
-      const message = reason instanceof Error ? reason.message : ui.commentSendFailed
-      setCommentStatus((await translateForDisplay(message, targetLanguage)).text)
+    } catch {
+      setCommentStatus(ui.commentSendFailed)
     } finally {
       setCommentSending(false)
     }
@@ -1295,16 +1296,15 @@ function App() {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ text: cleanText, replyEmail }),
       })
-      const payload = (await response.json().catch(() => null)) as { code?: string; error?: string } | null
+      const payload = (await response.json().catch(() => null)) as { code?: string } | null
       if (!response.ok) {
-        throw new Error(getServerErrorMessage(payload?.code, payload?.error || ui.paymentCommentSendFailed, ui))
+        throw new Error(getServerErrorMessage(payload?.code, ui))
       }
       setPaymentCommentText('')
       setPaymentReplyEmail('')
       setPaymentCommentStatus(ui.paymentCommentSent)
-    } catch (reason) {
-      const message = reason instanceof Error ? reason.message : ui.paymentCommentSendFailed
-      setPaymentCommentStatus((await translateForDisplay(message, targetLanguage)).text)
+    } catch {
+      setPaymentCommentStatus(ui.paymentCommentSendFailed)
     } finally {
       setPaymentCommentSending(false)
     }
