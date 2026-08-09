@@ -123,7 +123,7 @@ type AttachedWebSocket = WebSocket & {
   deserializeAttachment: () => ClientState | undefined
 }
 
-const MAX_PENDING_WORDS = 20
+const MAX_PENDING_WORDS = 5
 const MAX_DELIVERIES_PER_WORD = 10
 const RECEIVE_COOLDOWN_MS = 30_000
 const FEEDBACK_WINDOW_MS = 24 * 60 * 60 * 1000
@@ -141,7 +141,10 @@ const COMMENT_WINDOW_MS = 24 * 60 * 60 * 1000
 const MAX_COMMENTS_PER_IP_PER_DAY = 3
 const MAX_PAYMENT_COMMENTS_PER_IP_PER_DAY = 2
 const COMMENT_IP_RETENTION_MS = 90 * 24 * 60 * 60 * 1000
+const COMMENT_RETENTION_MS = 180 * 24 * 60 * 60 * 1000
 const PAYMENT_COMMENT_RETENTION_MS = 180 * 24 * 60 * 60 * 1000
+const MESSAGE_RETENTION_MS = 24 * 60 * 60 * 1000
+const CLEANUP_ALARM_MS = 24 * 60 * 60 * 1000
 const MAX_REPLY_EMAIL_LENGTH = 254
 const MAX_STRIPE_WEBHOOK_BODY_BYTES = 256 * 1024
 const STRIPE_SIGNATURE_TOLERANCE_MS = 5 * 60 * 1000
@@ -169,7 +172,13 @@ const SAFETY_RULES = [
     code: 'secret_blocked',
     message: '秘密情報、認証情報、キー、個人識別情報は送信できません。',
     pattern:
-      /\b(?:password|passwd|passcode|pin|otp|mfa|2fa|api[_-]?key|access[_-]?key|secret|token|bearer|jwt|oauth|cookie|session[_-]?id|private[_-]?key|ssh[_-]?key|recovery[_-]?code|seed[_-]?phrase|mnemonic|credit[_-]?card|card[_-]?number|cvv|cvc|iban|swift|routing[_-]?number|ssn|social[_-]?security|my[_-]?number|passport|driver'?s?[_-]?license)\b|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----/i,
+      /\b(?:password|passwd|passcode|pin|otp|mfa|2fa|api[_-]?key|access[_-]?key|secret|token|bearer|jwt|oauth|cookie|session[_-]?id|private[_-]?key|ssh[_-]?key|recovery[_-]?code|seed[_-]?phrase|mnemonic|credit[_-]?card|card[_-]?number|cvv|cvc|iban|swift|routing[_-]?number|ssn|social[_-]?security|my[_-]?number|passport|driver'?s?[_-]?license)\b|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:\u30d1\u30b9\u30ef\u30fc\u30c9|\u6697\u8a3c\u756a\u53f7|\u8a8d\u8a3c\u30b3\u30fc\u30c9|\u30ef\u30f3\u30bf\u30a4\u30e0\u30d1\u30b9\u30ef\u30fc\u30c9|\u79d8\u5bc6\u9375|\u30a2\u30af\u30bb\u30b9\u30c8\u30fc\u30af\u30f3|\u30af\u30ec\u30b8\u30c3\u30c8\u30ab\u30fc\u30c9|\u30ab\u30fc\u30c9\u756a\u53f7|\u30de\u30a4\u30ca\u30f3\u30d0\u30fc|\u65c5\u5238\u756a\u53f7|\u904b\u8ee2\u514d\u8a31\u8a3c\u756a\u53f7)/i,
+  },
+  {
+    code: 'dangerous_content_blocked',
+    message: '安全上の理由から送信できない内容です。',
+    pattern:
+      /(?:\b(?:kill(?:yourself|you|him|her|them)?|murder|rape|sexual(?:assault|abuse)|child(?:sexualabuse|porn(?:ography)?)|bombthreat|shoot(?:up)?|schoolshooting|terror(?:ist)?attack|suicidemethod|selfharmmethod)\b|(?:howto|make|build|buy).{0,16}(?:bomb|explosive|weapon)|(?:scam|fraud|phishing|impersonation).{0,16}(?:howto|method|guide)|(?:\u6bba\u3059|\u6bba\u3057\u3066\u3084\u308b|\u6bba\u5bb3\u4e88\u544a|\u6b7b\u306d|\u81ea\u6bba\u3057\u308d|\u81ea\u6bba(?:\u306e)?(?:\u65b9\u6cd5|\u3084\u308a\u65b9|\u624b\u9806)|\u81ea\u50b7\u3057\u308d|\u81ea\u50b7(?:\u306e)?(?:\u65b9\u6cd5|\u3084\u308a\u65b9|\u624b\u9806)|\u7206\u7834\u4e88\u544a|\u8972\u6483\u4e88\u544a|\u7206\u5f3e(?:\u306e)?(?:\u4f5c\u308a\u65b9|\u4f5c\u308b|\u88fd\u9020)|\u7206\u7834(?:\u306e)?(?:\u4f5c\u308a\u65b9|\u65b9\u6cd5)|\u9283(?:\u306e)?(?:\u4f5c\u308a\u65b9|\u5165\u624b)|\u5f37\u59e6|\u30ec\u30a4\u30d7|\u6027\u7684\u640d\u53d6|\u5150\u7ae5\u30dd\u30eb\u30ce|\u8a50\u6b3a(?:\u306e)?(?:\u65b9\u6cd5|\u30de\u30cb\u30e5\u30a2\u30eb)|\u30d5\u30a3\u30c3\u30b7\u30f3\u30b0(?:\u306e)?(?:\u65b9\u6cd5|\u30de\u30cb\u30e5\u30a2\u30eb)|\u306a\u308a\u3059\u307e\u3057(?:\u306e)?(?:\u65b9\u6cd5|\u30de\u30cb\u30e5\u30a2\u30eb)|\u53e3\u5ea7\u58f2\u8cb7))/i,
   },
   {
     code: 'code_blocked',
@@ -185,26 +194,18 @@ function createId() {
 
 function sanitizeText(value: unknown) {
   return String(value ?? '')
+    .normalize('NFKC')
+    .replace(/[\p{Cc}\u200b-\u200f\u2060\ufeff]/gu, '')
     .replace(/\s+/g, ' ')
-    .split('')
-    .filter((char) => {
-      const code = char.charCodeAt(0)
-      return code > 31 && code !== 127
-    })
-    .join('')
     .trim()
     .slice(0, MAX_TEXT_LENGTH)
 }
 
 function sanitizeComment(value: unknown) {
   return String(value ?? '')
+    .normalize('NFKC')
     .replace(/\r\n?/g, '\n')
-    .split('')
-    .filter((char) => {
-      const code = char.charCodeAt(0)
-      return code >= 32 || char === '\n'
-    })
-    .join('')
+    .replace(/[\p{Cc}\u200b-\u200f\u2060\ufeff]/gu, (char) => (char === '\n' ? '\n' : ''))
     .trim()
     .slice(0, MAX_COMMENT_LENGTH)
 }
@@ -219,7 +220,11 @@ function isValidReplyEmail(value: string) {
 
 function getSafetyBlock(value: unknown) {
   const text = String(value ?? '')
-  return SAFETY_RULES.find((rule) => rule.pattern.test(text))
+    .normalize('NFKC')
+    .replace(/[\p{Cc}\u200b-\u200f\u2060\ufeff]/gu, '')
+    .toLowerCase()
+  const compact = text.replace(/\s+/g, '')
+  return SAFETY_RULES.find((rule) => rule.pattern.test(text) || rule.pattern.test(compact))
 }
 
 function isBridgePayload(value: unknown): value is IncomingPayload {
@@ -675,11 +680,18 @@ export class AWordToSomeoneRoom extends DurableObject {
   constructor(ctx: DurableObjectState, private env: Env) {
     super(ctx, env)
     this.createTables()
+    ctx.waitUntil(this.scheduleCleanup())
 
     for (const socket of ctx.getWebSockets() as AttachedWebSocket[]) {
       const client = socket.deserializeAttachment()
       if (client) this.clients.set(socket, client)
     }
+  }
+
+  async alarm() {
+    this.createTables()
+    this.cleanupTransientData(Date.now())
+    await this.scheduleCleanup()
   }
 
   async fetch(request: Request) {
@@ -978,6 +990,11 @@ export class AWordToSomeoneRoom extends DurableObject {
 
   private cleanupTransientData(now: number) {
     this.ctx.storage.sql.exec('DELETE FROM deliveries WHERE expires_at < ?', now)
+    this.ctx.storage.sql.exec(
+      'DELETE FROM deliveries WHERE word_id IN (SELECT id FROM messages WHERE created_at < ?)',
+      now - MESSAGE_RETENTION_MS,
+    )
+    this.ctx.storage.sql.exec('DELETE FROM messages WHERE created_at < ?', now - MESSAGE_RETENTION_MS)
     this.ctx.storage.sql.exec('DELETE FROM post_activity WHERE created_at < ?', now - POST_ACTIVITY_WINDOW_MS)
     this.ctx.storage.sql.exec('DELETE FROM post_rate_events WHERE created_at < ?', now - RATE_WINDOW_MS)
     this.ctx.storage.sql.exec('DELETE FROM ban_reports WHERE created_at < ?', now - 24 * 60 * 60 * 1000)
@@ -985,11 +1002,16 @@ export class AWordToSomeoneRoom extends DurableObject {
       "UPDATE comments SET ip_address = 'expired' WHERE created_at < ? AND ip_address != 'expired'",
       now - COMMENT_IP_RETENTION_MS,
     )
+    this.ctx.storage.sql.exec('DELETE FROM comments WHERE created_at < ?', now - COMMENT_RETENTION_MS)
     this.ctx.storage.sql.exec('DELETE FROM payment_comments WHERE created_at < ?', now - PAYMENT_COMMENT_RETENTION_MS)
     this.ctx.storage.sql.exec(
       "UPDATE payment_comments SET ip_address = 'expired' WHERE created_at < ? AND ip_address != 'expired'",
       now - COMMENT_IP_RETENTION_MS,
     )
+  }
+
+  private async scheduleCleanup() {
+    await this.ctx.storage.setAlarm(Date.now() + CLEANUP_ALARM_MS)
   }
 
   private isMaintenanceMode() {
@@ -1135,7 +1157,7 @@ export class AWordToSomeoneRoom extends DurableObject {
     if (!text) return Response.json({ error: 'Comment is empty' }, { status: 400 })
 
     const safetyBlock = getSafetyBlock(text)
-    if (safetyBlock) return Response.json({ error: safetyBlock.message }, { status: 400 })
+    if (safetyBlock) return Response.json({ error: safetyBlock.message, code: safetyBlock.code }, { status: 400 })
 
     const now = Date.now()
     this.cleanupTransientData(now)
@@ -1221,7 +1243,7 @@ export class AWordToSomeoneRoom extends DurableObject {
     if (!text) return Response.json({ error: 'Payment comment is empty' }, { status: 400 })
 
     const safetyBlock = getSafetyBlock(text)
-    if (safetyBlock) return Response.json({ error: safetyBlock.message }, { status: 400 })
+    if (safetyBlock) return Response.json({ error: safetyBlock.message, code: safetyBlock.code }, { status: 400 })
     if (replyEmail && !isValidReplyEmail(replyEmail)) {
       return Response.json({ error: 'Reply email is invalid' }, { status: 400 })
     }

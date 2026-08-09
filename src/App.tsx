@@ -144,6 +144,7 @@ const TEXT_JA = {
   appNotice: '\u3053\u3053\u306f\u516c\u958b\u306b\u8fd1\u3044\u8a00\u8449\u306e\u6d41\u308c\u3067\u3059\u3002\u500b\u4eba\u60c5\u5831\u3001\u6a5f\u5bc6\u60c5\u5831\u3001\u30d1\u30b9\u30ef\u30fc\u30c9\u3001\u696d\u52d9\u79d8\u5bc6\u3001\u9055\u6cd5\u307e\u305f\u306f\u6709\u5bb3\u306a\u5185\u5bb9\u306f\u5165\u529b\u3057\u306a\u3044\u3067\u304f\u3060\u3055\u3044\u3002',
   beforeUse: 'A Word to Someone\u3092\u4f7f\u3046\u524d\u306b',
   codeBlocked: '\u30b3\u30fc\u30c9\u3001\u30b3\u30de\u30f3\u30c9\u3001\u653b\u6483\u306b\u4f7f\u308f\u308c\u308b\u53ef\u80fd\u6027\u304c\u3042\u308b\u6587\u5b57\u5217\u306f\u9001\u4fe1\u3067\u304d\u307e\u305b\u3093\u3002',
+  dangerousContentBlocked: '\u5b89\u5168\u4e0a\u306e\u7406\u7531\u304b\u3089\u3001\u8105\u8feb\u3001\u66b4\u529b\u3001\u6027\u7684\u640d\u53d6\u3001\u81ea\u50b7\u306e\u65b9\u6cd5\u3001\u8a50\u6b3a\u3001\u72af\u7f6a\u306e\u5b9f\u884c\u306b\u3064\u306a\u304c\u308b\u5185\u5bb9\u306f\u9001\u4fe1\u3067\u304d\u307e\u305b\u3093\u3002',
   continue: '\u7d9a\u3051\u308b',
   duplicateBody: '\u540c\u3058\u30d6\u30e9\u30a6\u30b6\u306e\u5225\u30bf\u30d6\u304c\u53d7\u4fe1\u4e2d\u3067\u3059\u3002\u901a\u4fe1\u3092\u5897\u3084\u3055\u306a\u3044\u305f\u3081\u3001\u3053\u306e\u30bf\u30d6\u3067\u306f\u53d7\u4fe1\u3092\u505c\u6b62\u3057\u3066\u3044\u307e\u3059\u3002',
   duplicateEyebrow: '\u8907\u6570\u30bf\u30d6\u3092\u691c\u51fa',
@@ -192,8 +193,8 @@ const TEXT_JA = {
   supportCopy: 'A Word to Someone\u306e\u904b\u55b6\u30fb\u7dad\u6301\u3092\u4efb\u610f\u3067\u652f\u63f4\u3067\u304d\u307e\u3059\u3002\u652f\u6255\u3044\u306fStripe\u306e\u5b89\u5168\u306a\u6c7a\u6e08\u30da\u30fc\u30b8\u3067\u884c\u308f\u308c\u3001\u30ab\u30fc\u30c9\u60c5\u5831\u306f\u3053\u306e\u30b5\u30fc\u30d3\u30b9\u3067\u306f\u53d6\u5f97\u30fb\u4fdd\u5b58\u3057\u307e\u305b\u3093\u3002',
   supportNote: '\u6c7a\u6e08\u30fb\u8fd4\u91d1\u306b\u95a2\u3059\u308b\u3054\u9023\u7d61\u306f\u3001\u4e0b\u306e\u30e1\u30c3\u30bb\u30fc\u30b8\u6b04\u304b\u3089\u304a\u9001\u308a\u304f\u3060\u3055\u3044\u3002\u96fb\u8a71\u3067\u306e\u5bfe\u5fdc\u306f\u884c\u3063\u3066\u3044\u307e\u305b\u3093\u306e\u3067\u3054\u4e86\u627f\u304f\u3060\u3055\u3044\u3002',
   supportPay: 'Stripe\u3067\u652f\u63f4\u3059\u308b',
-  supportMessageTitle: '\u6c7a\u6e08\u30fb\u8fd4\u91d1\u306b\u95a2\u3059\u308b\u30e1\u30c3\u30bb\u30fc\u30b8',
-  supportMessageBody: '\u652f\u63f4\u5f8c\u306e\u78ba\u8a8d\u3001\u6c7a\u6e08\u3084\u8fd4\u91d1\u306b\u95a2\u3059\u308b\u304a\u554f\u3044\u5408\u308f\u305b\u306f\u3053\u3061\u3089\u304b\u3089\u9001\u308c\u307e\u3059\u3002',
+  supportMessageTitle: '\u6c7a\u6e08\u30fb\u8fd4\u91d1\u30fb\u500b\u4eba\u60c5\u5831\u306b\u95a2\u3059\u308b\u30e1\u30c3\u30bb\u30fc\u30b8',
+  supportMessageBody: '\u652f\u63f4\u5f8c\u306e\u78ba\u8a8d\u3001\u6c7a\u6e08\u30fb\u8fd4\u91d1\u3001\u307e\u305f\u306f\u500b\u4eba\u60c5\u5831\u306b\u95a2\u3059\u308b\u304a\u554f\u3044\u5408\u308f\u305b\u306f\u3053\u3061\u3089\u304b\u3089\u9001\u308c\u307e\u3059\u3002',
   supportMessagePlaceholder: '\u30e1\u30c3\u30bb\u30fc\u30b8\u3092\u66f8\u304f',
   replyEmailLabel: '\u8fd4\u4fe1\u5148\u30e1\u30fc\u30eb\u30a2\u30c9\u30ec\u30b9\uff08\u4efb\u610f\uff09',
   replyEmailInvalid: '\u8fd4\u4fe1\u5148\u30e1\u30fc\u30eb\u30a2\u30c9\u30ec\u30b9\u306e\u5f62\u5f0f\u3092\u78ba\u8a8d\u3057\u3066\u304f\u3060\u3055\u3044\u3002',
@@ -222,6 +223,7 @@ const TEXT_EN: UiText = {
   appNotice: 'This is a public flow of words. Do not enter personal, confidential, password, business-secret, illegal, or harmful information.',
   beforeUse: 'Before using A Word to Someone',
   codeBlocked: 'Code, commands, and text that could be used for attacks cannot be sent.',
+  dangerousContentBlocked: 'Threats, violence, sexual exploitation, instructions for self-harm or crime, and scams cannot be sent.',
   continue: 'Continue',
   duplicateBody: 'Another tab in this browser is receiving words. This tab has stopped receiving to avoid unnecessary connections.',
   duplicateEyebrow: 'Multiple tabs detected',
@@ -270,8 +272,8 @@ const TEXT_EN: UiText = {
   supportCopy: 'You can optionally support the operation and upkeep of A Word to Someone. Payment is completed on Stripe\'s secure payment page. This service does not collect or store card details.',
   supportNote: 'For payment or refund questions, please use the message form below. Please note that phone support is not available.',
   supportPay: 'Support with Stripe',
-  supportMessageTitle: 'Payment or refund message',
-  supportMessageBody: 'Use this form for confirmation after support, payment questions, or refund questions.',
+  supportMessageTitle: 'Payment, refund, or privacy message',
+  supportMessageBody: 'Use this form for support confirmation, payment or refund questions, or privacy requests.',
   supportMessagePlaceholder: 'Write a message',
   replyEmailLabel: 'Reply email address (optional)',
   replyEmailInvalid: 'Check the reply email address format.',
@@ -293,28 +295,34 @@ const TEXT_EN: UiText = {
   banConfirm: 'Report this sender for safety?\nA safety report can be sent once per day.',
 }
 
-const PRIVACY_POLICY_JA = [
-  '\u672c\u30b5\u30fc\u30d3\u30b9\u306f\u3001\u77ed\u3044\u8a00\u8449\u3092\u4ed6\u306e\u5229\u7528\u8005\u306b\u5c4a\u3051\u308b\u305f\u3081\u306e\u516c\u958b\u578b\u30b5\u30fc\u30d3\u30b9\u3067\u3059\u3002\u500b\u4eba\u60c5\u5831\u3001\u6a5f\u5bc6\u60c5\u5831\u3001\u8a8d\u8a3c\u60c5\u5831\u3092\u6295\u7a3f\u3057\u306a\u3044\u3067\u304f\u3060\u3055\u3044\u3002',
-  '\u901a\u5e38\u306e\u6295\u7a3f\u306f\u3001\u5c4a\u304f\u76f8\u624b\u304c\u6c7a\u307e\u308b\u3068\u914d\u4fe1\u5bfe\u8c61\u304b\u3089\u524a\u9664\u3055\u308c\u307e\u3059\u3002\u4e0d\u6b63\u5229\u7528\u9632\u6b62\u306e\u305f\u3081\u3001\u63a5\u7d9a\u5143IP\u30a2\u30c9\u30ec\u30b9\u304b\u3089\u5fa9\u5143\u3067\u304d\u306a\u3044\u8b58\u5225\u5b50\u3092\u4f5c\u308a\u3001\u9001\u4fe1\u505c\u6b62\u3084\u53cd\u5fdc\u306e\u96c6\u8a08\u306b\u4f7f\u7528\u3057\u307e\u3059\u3002',
-  '\u5229\u7528\u4e2d\u306f\u3001\u63a5\u7d9a\u5143\u306e\u56fd\u30fb\u5730\u57df\u60c5\u5831\u3092\u3001\u914d\u4fe1\u3001\u9001\u4fe1\u5143\u306e\u56fd\u30fb\u5730\u57df\u8868\u793a\u3001\u63a5\u7d9a\u72b6\u6cc1\u306e\u8868\u793a\u306e\u305f\u3081\u306b\u53d6\u5f97\u3057\u307e\u3059\u3002\u3053\u308c\u306f\u4f4f\u6240\u3084\u6b63\u78ba\u306a\u4f4d\u7f6e\u3092\u793a\u3059\u3082\u306e\u3067\u306f\u3042\u308a\u307e\u305b\u3093\u3002',
-  '\u30cf\u30fc\u30c8\u3001\u7981\u6b62\u8a2d\u5b9a\u3001\u63a5\u7d9a\u72b6\u6cc1\u306f\u30b5\u30fc\u30d3\u30b9\u306e\u5b89\u5168\u3068\u904b\u55b6\u306e\u305f\u3081\u306b\u96c6\u8a08\u3057\u307e\u3059\u3002\u7981\u6b62\u8a2d\u5b9a\u306f\u4e0d\u6b63\u5229\u7528\u9632\u6b62\u306e\u305f\u3081\u306e\u81ea\u52d5\u7684\u306a\u5229\u7528\u5236\u9650\u306b\u4f7f\u7528\u3057\u307e\u3059\u3002',
-  '\u5236\u4f5c\u8005\u3078\u306e\u901a\u5e38\u30b3\u30e1\u30f3\u30c8\u3067\u306f\u3001\u30b3\u30e1\u30f3\u30c8\u672c\u6587\u3001\u56fd\u30fb\u5730\u57df\u3001\u63a5\u7d9a\u5143IP\u30a2\u30c9\u30ec\u30b9\u3001\u9001\u4fe1\u6642\u523b\u3092\u3001\u4e0d\u6b63\u5229\u7528\u5bfe\u5fdc\u3068\u904b\u55b6\u6539\u5584\u306e\u305f\u3081\u306b\u4fdd\u5b58\u3057\u307e\u3059\u3002\u8fd4\u4fe1\u306f\u884c\u308f\u305a\u3001\u30e1\u30fc\u30eb\u30a2\u30c9\u30ec\u30b9\u3082\u53d6\u5f97\u3057\u307e\u305b\u3093\u3002IP\u30a2\u30c9\u30ec\u30b9\u306f\u9001\u4fe1\u304b\u308990\u65e5\u5f8c\u306b\u7ba1\u7406\u753b\u9762\u304b\u3089\u9664\u5916\u3055\u308c\u307e\u3059\u3002',
-  '\u6c7a\u6e08\u30fb\u8fd4\u91d1\u306b\u95a2\u3059\u308b\u30b3\u30e1\u30f3\u30c8\u3067\u306f\u3001\u30b3\u30e1\u30f3\u30c8\u672c\u6587\u3001\u56fd\u30fb\u5730\u57df\u3001\u63a5\u7d9a\u5143IP\u30a2\u30c9\u30ec\u30b9\u3001\u9001\u4fe1\u6642\u523b\u3068\u3001\u4efb\u610f\u3067\u5165\u529b\u3055\u308c\u305f\u8fd4\u4fe1\u5148\u30e1\u30fc\u30eb\u30a2\u30c9\u30ec\u30b9\u3092\u3001\u6c7a\u6e08\u30b5\u30dd\u30fc\u30c8\u306e\u305f\u3081\u306b\u6700\u59276\u304b\u6708\u4fdd\u5b58\u3057\u307e\u3059\u3002IP\u30a2\u30c9\u30ec\u30b9\u306f\u9001\u4fe1\u304b\u308990\u65e5\u5f8c\u306b\u7ba1\u7406\u753b\u9762\u304b\u3089\u9664\u5916\u3055\u308c\u307e\u3059\u3002',
-  '\u904b\u55b6\u652f\u63f4\u306e\u6c7a\u6e08\u306fStripe\u304c\u63d0\u4f9b\u3059\u308b\u5916\u90e8\u306e\u6c7a\u6e08\u30da\u30fc\u30b8\u3067\u884c\u308f\u308c\u307e\u3059\u3002\u6c7a\u6e08\u60c5\u5831\u306f\u5f53\u30b5\u30fc\u30d3\u30b9\u3067\u306f\u53d6\u5f97\u30fb\u4fdd\u5b58\u3057\u307e\u305b\u3093\u3002',
-  '\u5229\u7528\u8005\u306f\u3001\u7b2c\u4e09\u8005\u306e\u8457\u4f5c\u6a29\u3001\u5546\u6a19\u6a29\u3001\u8096\u50cf\u6a29\u305d\u306e\u4ed6\u306e\u6a29\u5229\u3092\u4fb5\u5bb3\u3059\u308b\u5185\u5bb9\u3092\u6295\u7a3f\u3057\u3066\u306f\u3044\u3051\u307e\u305b\u3093\u3002\u6a29\u5229\u8005\u7b49\u304b\u3089\u6b63\u5f53\u306a\u7533\u3057\u7acb\u3066\u3092\u53d7\u3051\u305f\u5834\u5408\u3084\u3001\u914d\u4fe1\u524d\u306b\u554f\u984c\u3092\u78ba\u8a8d\u3067\u304d\u305f\u5834\u5408\u306f\u3001\u904b\u55b6\u306f\u914d\u4fe1\u505c\u6b62\u3001\u5229\u7528\u5236\u9650\u305d\u306e\u4ed6\u306e\u5fc5\u8981\u306a\u5bfe\u5fdc\u3092\u691c\u8a0e\u3057\u307e\u3059\u3002',
-  '\u672c\u30dd\u30ea\u30b7\u30fc\u306f\u3059\u3079\u3066\u306e\u56fd\u3084\u5730\u57df\u306e\u6cd5\u5f8b\u4e0a\u306e\u7d50\u8ad6\u3092\u4fdd\u8a3c\u3059\u308b\u3082\u306e\u3067\u306f\u3042\u308a\u307e\u305b\u3093\u3002\u30b5\u30fc\u30d3\u30b9\u306e\u5229\u7528\u306b\u306f\u3001\u304a\u4f4f\u307e\u3044\u306e\u5730\u57df\u3067\u9069\u7528\u3055\u308c\u308b\u6cd5\u5f8b\u304c\u4f75\u305b\u3066\u9069\u7528\u3055\u308c\u307e\u3059\u3002',
+const CURRENT_PRIVACY_POLICY_JA = [
+  'このサービスは、短い言葉を不特定の他の利用者に届ける公開型のサービスです。登録やログインは必要ありませんが、送信した言葉と送信元の国・地域ラベルは、配信先の利用者に表示されます。個人情報、機密情報、パスワード、認証コード、決済情報は投稿しないでください。',
+  '送信語は、配信対象への送付が完了すると削除されます。配信待ちの言葉も24時間で削除されます。ただし、配信先の画面表示、スクリーンショット、転記などを運営が完全に防ぐことはできません。このサービスは秘密の連絡手段ではありません。',
+  '不正利用の防止のため、接続元IPアドレスから復元できない識別子を作成し、送信制限、ハート、禁止設定の集計に使用します。通常の言葉の送信には、このサービスが接続元IPアドレスを保存しません。',
+  '国・地域情報はCloudflareが提供する接続情報から取得し、配信、国・地域ラベル、接続数の集計に使用します。これは国籍、住所、正確な位置、言語を示すものではなく、誤差を含む場合があります。',
+  '当サービスはCloudflareのホスティングおよびセキュリティ機能を利用しています。Cloudflareはサービス提供、障害対応および不正利用対策のため、接続に関する技術情報を処理する場合があります。',
+  'このページの表示は、ブラウザの言語に合わせて自動翻訳を試みます。受信した言葉も自動翻訳を試みますが、翻訳機能はブラウザの提供状況に依存し、翻訳されない、英語表示になる、または誤訳となる場合があります。言葉には原文を表示する操作を用意しています。',
+  'リンク、連絡先、ファイル名・パス、認証情報、攻撃コード、脅迫・暴力・性的損取・自傷・詐欺・犯罪の実行につながる内容は自動的に送信を拒否する場合があります。この判定は完全ではなく、不適切な内容の表示を保証するものではありません。',
+  '制作者への通常コメントと、支援・決済・返金・個人情報に関するメッセージは、本文、国・地域、接続元IPアドレス、送信時刻を、不正利用対応、サポート、運営改善のために保存します。IPアドレスは90日後に削除し、コメントと決済関連メッセージは最大6か月で削除します。通常コメントは返信用ではありません。返信が必要な決済・返金・個人情報に関する連絡のみ、任意で返信先メールアドレスを入力できます。',
+  '現時点で、通常の言葉、国・地域、派生識別子、コメントまたは接続元IPアドレスを、広告の個別ターゲティングまたは第三者への販売目的に使用しません。将来この取扱いを変更する場合は、本ポリシーを更新します。',
+  '運営支援の決済はStripeが提供する外部の決済ページで行われます。当サービスはカード番号やCVCを取得・保存しません。決済に関するデータの扱いはStripeのポリシーにも従います。',
+  '利用者は、第三者の著作権、商標権、肖像権、プライバシーその他の権利を侵害する内容を投稿してはいけません。法令上必要な場合、不正利用への対応、または正当な権利侵害の申し立てがある場合は、必要な範囲で情報を確認・提供することがあります。',
+  '個人情報の取扱いまたは存在するコメントに関する問い合わせは、返信先メールアドレスを入力したうえで、決済・返金・個人情報に関するメッセージからご連絡ください。本ポリシーは全ての法律上の結論を保証するものではなく、お住まいの地域で適用される法律が併せて適用されます。',
 ]
 
-const PRIVACY_POLICY_EN = [
-  'This is a public service for sending short words to other people. Do not submit personal, confidential, or authentication information.',
-  'Normal posts are removed from delivery once their recipients have been selected. To prevent abuse, the service creates a non-reversible identifier from the connection IP address for sending limits and feedback aggregation.',
-  'While using the service, country or region information from the connection is used for delivery, sender country or region labels, and connection status. It does not show an address or precise location.',
-  'Heart reactions, safety reports, and connection status are aggregated for service safety and operations. Safety reports can trigger automated posting restrictions.',
-  'For ordinary comments to the creator, the comment, country or region, connection IP address, and submission time are stored for abuse response and service improvement. Ordinary comments are not a reply channel and do not collect email addresses. The IP address is removed from the admin view after 90 days.',
-  'For payment or refund comments, the comment, country or region, connection IP address, submission time, and any optional reply email address are stored for payment support for up to six months. The IP address is removed from the admin view after 90 days.',
-  'Support payments are completed on a Stripe-hosted payment page. This service does not collect or store payment card details.',
-  'Users must not submit content that infringes third-party copyrights, trademarks, privacy rights, or other rights. If the operator receives a valid rights complaint or identifies an issue before delivery, it may consider stopping delivery, restricting use, or taking other necessary action.',
-  'This policy does not guarantee a legal conclusion in every country or region. Laws applicable where you live may also apply to your use of the service.',
+const CURRENT_PRIVACY_POLICY_EN = [
+  'This is a public service that sends short words to other users. No account is required, but each word and its sender country or region label are shown to its recipients. Do not submit personal information, confidential information, passwords, authentication codes, or payment information.',
+  'A submitted word is removed after delivery to its selected recipients. Undelivered queued words are also deleted after 24 hours. However, the operator cannot fully prevent recipients from viewing, capturing, or retransmitting it. This service is not a private communication channel.',
+  'To prevent abuse, the service derives a non-reversible identifier from the connection IP address and uses it for sending limits, hearts, and safety-report aggregation. The service does not store the connection IP address for ordinary word submissions.',
+  'Country or region information is obtained from connection information provided by Cloudflare and is used for delivery, country or region labels, and connection counts. It does not identify nationality, address, exact location, or language and can be inaccurate.',
+  'This service uses Cloudflare hosting and security features. Cloudflare may process technical connection information to provide the service, respond to incidents, and prevent abuse.',
+  'The page attempts to translate its interface to the browser language. Received words also attempt automatic translation, but this depends on browser availability and can be unavailable, fall back to English, or be inaccurate. An original-text control is available for words.',
+  'Links, contact details, file names or paths, authentication information, attack code, and content involving threats, violence, sexual exploitation, self-harm, scams, or crime may be automatically blocked. These checks are not perfect and do not guarantee that unsuitable content will never be displayed.',
+  'Ordinary creator comments and payment, refund, or privacy messages store their text, country or region, connection IP address, and submission time for abuse response, support, and service improvement. IP addresses are deleted after 90 days, and comments and payment-related messages are deleted within six months. Ordinary comments are not a reply channel. A reply email may be entered only for payment, refund, or privacy matters when a reply is needed.',
+  'At this time, ordinary words, country or region, derived identifiers, comments, and connection IP addresses are not used for individual ad targeting or sold to third parties. If this changes, this policy will be updated.',
+  'Support payments are completed on a Stripe-hosted payment page. This service does not collect or store card numbers or CVC values. Payment data is also subject to Stripe policies.',
+  'Users must not submit content that infringes third-party copyrights, trademarks, likeness rights, privacy, or other rights. Where required by law, for abuse response, or in response to a valid rights complaint, information may be reviewed or disclosed to the necessary extent.',
+  'For privacy requests or questions about an existing comment, use the payment, refund, or privacy message form and include a reply email address. This policy does not guarantee a legal conclusion in every jurisdiction; laws where you live may also apply.',
 ]
 
 const SAFETY_RULES: { messageKey: keyof UiText; pattern: RegExp }[] = [
@@ -336,7 +344,12 @@ const SAFETY_RULES: { messageKey: keyof UiText; pattern: RegExp }[] = [
   {
     messageKey: 'secretBlocked',
     pattern:
-      /\b(?:password|passwd|passcode|pin|otp|mfa|2fa|api[_-]?key|access[_-]?key|secret|token|bearer|jwt|oauth|cookie|session[_-]?id|private[_-]?key|ssh[_-]?key|recovery[_-]?code|seed[_-]?phrase|mnemonic|credit[_-]?card|card[_-]?number|cvv|cvc|iban|swift|routing[_-]?number|ssn|social[_-]?security|my[_-]?number|passport|driver'?s?[_-]?license)\b|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----/i,
+      /\b(?:password|passwd|passcode|pin|otp|mfa|2fa|api[_-]?key|access[_-]?key|secret|token|bearer|jwt|oauth|cookie|session[_-]?id|private[_-]?key|ssh[_-]?key|recovery[_-]?code|seed[_-]?phrase|mnemonic|credit[_-]?card|card[_-]?number|cvv|cvc|iban|swift|routing[_-]?number|ssn|social[_-]?security|my[_-]?number|passport|driver'?s?[_-]?license)\b|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:\u30d1\u30b9\u30ef\u30fc\u30c9|\u6697\u8a3c\u756a\u53f7|\u8a8d\u8a3c\u30b3\u30fc\u30c9|\u30ef\u30f3\u30bf\u30a4\u30e0\u30d1\u30b9\u30ef\u30fc\u30c9|\u79d8\u5bc6\u9375|\u30a2\u30af\u30bb\u30b9\u30c8\u30fc\u30af\u30f3|\u30af\u30ec\u30b8\u30c3\u30c8\u30ab\u30fc\u30c9|\u30ab\u30fc\u30c9\u756a\u53f7|\u30de\u30a4\u30ca\u30f3\u30d0\u30fc|\u65c5\u5238\u756a\u53f7|\u904b\u8ee2\u514d\u8a31\u8a3c\u756a\u53f7)/i,
+  },
+  {
+    messageKey: 'dangerousContentBlocked',
+    pattern:
+      /(?:\b(?:kill(?:yourself|you|him|her|them)?|murder|rape|sexual(?:assault|abuse)|child(?:sexualabuse|porn(?:ography)?)|bombthreat|shoot(?:up)?|schoolshooting|terror(?:ist)?attack|suicidemethod|selfharmmethod)\b|(?:howto|make|build|buy).{0,16}(?:bomb|explosive|weapon)|(?:scam|fraud|phishing|impersonation).{0,16}(?:howto|method|guide)|(?:\u6bba\u3059|\u6bba\u3057\u3066\u3084\u308b|\u6bba\u5bb3\u4e88\u544a|\u6b7b\u306d|\u81ea\u6bba\u3057\u308d|\u81ea\u6bba(?:\u306e)?(?:\u65b9\u6cd5|\u3084\u308a\u65b9|\u624b\u9806)|\u81ea\u50b7\u3057\u308d|\u81ea\u50b7(?:\u306e)?(?:\u65b9\u6cd5|\u3084\u308a\u65b9|\u624b\u9806)|\u7206\u7834\u4e88\u544a|\u8972\u6483\u4e88\u544a|\u7206\u5f3e(?:\u306e)?(?:\u4f5c\u308a\u65b9|\u4f5c\u308b|\u88fd\u9020)|\u7206\u7834(?:\u306e)?(?:\u4f5c\u308a\u65b9|\u65b9\u6cd5)|\u9283(?:\u306e)?(?:\u4f5c\u308a\u65b9|\u5165\u624b)|\u5f37\u59e6|\u30ec\u30a4\u30d7|\u6027\u7684\u640d\u53d6|\u5150\u7ae5\u30dd\u30eb\u30ce|\u8a50\u6b3a(?:\u306e)?(?:\u65b9\u6cd5|\u30de\u30cb\u30e5\u30a2\u30eb)|\u30d5\u30a3\u30c3\u30b7\u30f3\u30b0(?:\u306e)?(?:\u65b9\u6cd5|\u30de\u30cb\u30e5\u30a2\u30eb)|\u306a\u308a\u3059\u307e\u3057(?:\u306e)?(?:\u65b9\u6cd5|\u30de\u30cb\u30e5\u30a2\u30eb)|\u53e3\u5ea7\u58f2\u8cb7))/i,
   },
   {
     messageKey: 'codeBlocked',
@@ -347,6 +360,14 @@ const SAFETY_RULES: { messageKey: keyof UiText; pattern: RegExp }[] = [
 
 const REPLY_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i
 const SUPPORT_PAYMENT_LINK_URL = 'https://buy.stripe.com/7sY3cx5At2v15HX4vdf3a00'
+const SERVER_SAFETY_ERROR_KEYS: Record<string, keyof UiText> = {
+  address_blocked: 'addressBlocked',
+  code_blocked: 'codeBlocked',
+  dangerous_content_blocked: 'dangerousContentBlocked',
+  file_blocked: 'fileBlocked',
+  link_blocked: 'linkBlocked',
+  secret_blocked: 'secretBlocked',
+}
 
 function getIdleTimeoutMs() {
   const value = new URLSearchParams(location.search).get('idle')
@@ -540,7 +561,17 @@ function apiUrl(path: string) {
 }
 
 function getSafetyBlock(value: string) {
-  return SAFETY_RULES.find((rule) => rule.pattern.test(value))
+  const normalized = value
+    .normalize('NFKC')
+    .replace(/[\p{Cc}\u200b-\u200f\u2060\ufeff]/gu, '')
+    .toLowerCase()
+  const compact = normalized.replace(/\s+/g, '')
+  return SAFETY_RULES.find((rule) => rule.pattern.test(normalized) || rule.pattern.test(compact))
+}
+
+function getServerErrorMessage(code: string | undefined, message: string, ui: UiText) {
+  const key = code ? SERVER_SAFETY_ERROR_KEYS[code] : undefined
+  return key ? ui[key] : message
 }
 
 function getSpeechRecognition() {
@@ -658,6 +689,10 @@ function App() {
   const safetyBlock = getSafetyBlock(text)
   const hasWords = displayWords.length > 0
   const inactive = paused || secondaryTab || maintenance || !accepted
+
+  useEffect(() => {
+    document.documentElement.lang = targetLanguage
+  }, [targetLanguage])
 
   useEffect(() => {
     pausedRef.current = paused
@@ -778,7 +813,7 @@ function App() {
       setFeedbackByWord({})
     }
     if (payload.type === 'error') {
-      setError(payload.message)
+      setError(getServerErrorMessage(payload.code, payload.message, ui))
       if (
         pendingFeedbackRef.current &&
         (payload.code === 'feedback_expired' ||
@@ -1031,7 +1066,7 @@ function App() {
 
   useEffect(() => {
     let cancelled = false
-    const source = targetLanguage === 'ja' ? PRIVACY_POLICY_JA : PRIVACY_POLICY_EN
+    const source = targetLanguage === 'ja' ? CURRENT_PRIVACY_POLICY_JA : CURRENT_PRIVACY_POLICY_EN
 
     async function updatePolicy() {
       if (dialog !== 'privacy') return
@@ -1040,7 +1075,7 @@ function App() {
         return
       }
       const translated = await Promise.all(
-        PRIVACY_POLICY_EN.map(async (paragraph) => (await translateForDisplay(paragraph, targetLanguage)).text),
+        CURRENT_PRIVACY_POLICY_EN.map(async (paragraph) => (await translateForDisplay(paragraph, targetLanguage)).text),
       )
       if (!cancelled) setPolicyParagraphs(translated)
     }
@@ -1221,8 +1256,10 @@ function App() {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ text: cleanText }),
       })
-      const payload = (await response.json().catch(() => null)) as { error?: string } | null
-      if (!response.ok) throw new Error(payload?.error || ui.commentSendFailed)
+      const payload = (await response.json().catch(() => null)) as { code?: string; error?: string } | null
+      if (!response.ok) {
+        throw new Error(getServerErrorMessage(payload?.code, payload?.error || ui.commentSendFailed, ui))
+      }
       setCommentText('')
       setCommentStatus(ui.commentSent)
     } catch (reason) {
@@ -1256,8 +1293,10 @@ function App() {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ text: cleanText, replyEmail }),
       })
-      const payload = (await response.json().catch(() => null)) as { error?: string } | null
-      if (!response.ok) throw new Error(payload?.error || ui.paymentCommentSendFailed)
+      const payload = (await response.json().catch(() => null)) as { code?: string; error?: string } | null
+      if (!response.ok) {
+        throw new Error(getServerErrorMessage(payload?.code, payload?.error || ui.paymentCommentSendFailed, ui))
+      }
       setPaymentCommentText('')
       setPaymentReplyEmail('')
       setPaymentCommentStatus(ui.paymentCommentSent)
@@ -1351,7 +1390,12 @@ function App() {
               </button>
             </header>
             <div className="privacy-copy">
-              {(policyParagraphs.length ? policyParagraphs : targetLanguage === 'ja' ? PRIVACY_POLICY_JA : PRIVACY_POLICY_EN).map((paragraph) => (
+              {(policyParagraphs.length
+                ? policyParagraphs
+                : targetLanguage === 'ja'
+                  ? CURRENT_PRIVACY_POLICY_JA
+                  : CURRENT_PRIVACY_POLICY_EN
+              ).map((paragraph) => (
                 <p key={paragraph}>{paragraph}</p>
               ))}
             </div>
