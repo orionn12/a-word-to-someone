@@ -8,6 +8,7 @@ type BridgeWord = {
   text: string
   country: string
   createdAt: number
+  senderKey: string
   deliveredCount: number
   maxDeliveries: number
   feedbackAvailable?: boolean
@@ -1247,10 +1248,14 @@ function App() {
 
   function sendFeedback(wordId: string, action: 'like' | 'ban') {
     if (inactive || socketRef.current?.readyState !== WebSocket.OPEN || feedbackByWord[wordId]) return
+    const targetWord = words.find((w) => w.id === wordId)
+    if (!targetWord || !targetWord.senderKey) return
     if (action === 'ban' && !window.confirm(ui.banConfirm)) return
     pendingFeedbackRef.current = { wordId, action }
     setFeedbackByWord((current) => ({ ...current, [wordId]: action }))
-    socketRef.current.send(JSON.stringify({ type: 'feedback', wordId, action }))
+    socketRef.current.send(
+      JSON.stringify({ type: 'feedback', wordId, action, targetSenderKey: targetWord.senderKey }),
+    )
   }
 
   async function submitComment(event: FormEvent) {

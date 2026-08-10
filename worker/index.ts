@@ -33,11 +33,9 @@ type SenderStateRow = {
   ban_level: number
   banned_until: number
   last_ban_at: number
-}
-
-type DeliveryRow = {
-  sender_key: string
-  feedback_action: string | null
+  last_report_sent_at: number
+  report_count: number
+  last_report_received_at: number
 }
 
 type CommentRow = {
@@ -72,7 +70,16 @@ type AdminStats = {
   activeBans: number
   connections: number
   dailyMetrics: Array<{ day: string; connections: number; messages: number; supportJpy: number }>
-  senderStates: Array<{ senderKey: string; likes: number; banLevel: number; bannedUntil: number; lastBanAt: number }>
+  senderStates: Array<{
+    senderKey: string
+    likes: number
+    banLevel: number
+    bannedUntil: number
+    lastBanAt: number
+    lastReportSentAt: number
+    reportCount: number
+    lastReportReceivedAt: number
+  }>
   feedbackWaiting: number
   likesTotal: number
   maintenanceMode: boolean
@@ -117,7 +124,7 @@ function maintenancePage(request: Request) {
 type IncomingPayload =
   | { type: 'presence'; active: boolean }
   | { type: 'post'; text?: unknown; country?: unknown }
-  | { type: 'feedback'; action?: unknown; wordId?: unknown }
+  | { type: 'feedback'; action?: unknown; wordId?: unknown; targetSenderKey?: unknown }
 
 type AttachedWebSocket = WebSocket & {
   serializeAttachment: (attachment: ClientState) => void
@@ -127,7 +134,6 @@ type AttachedWebSocket = WebSocket & {
 const MAX_PENDING_WORDS = 5
 const MAX_DELIVERIES_PER_WORD = 10
 const RECEIVE_COOLDOWN_MS = 30_000
-const FEEDBACK_WINDOW_MS = 24 * 60 * 60 * 1000
 const POST_ACTIVITY_WINDOW_MS = 5 * 60 * 1000
 const MAX_TEXT_LENGTH = 220
 const MAX_COMMENT_LENGTH = 800
@@ -852,29 +858,16 @@ export class AWordToSomeoneRoom extends DurableObject {
         delivery_count INTEGER NOT NULL DEFAULT 0
       );
       CREATE INDEX IF NOT EXISTS messages_created_at ON messages(created_at);
-      CREATE TABLE IF NOT EXISTS deliveries (
-        word_id TEXT NOT NULL,
-        recipient_key TEXT NOT NULL,
-        sender_key TEXT NOT NULL,
-        expires_at INTEGER NOT NULL,
-        feedback_action TEXT,
-        PRIMARY KEY (word_id, recipient_key)
-      );
-      CREATE INDEX IF NOT EXISTS deliveries_expiry ON deliveries(expires_at);
       CREATE TABLE IF NOT EXISTS sender_state (
         sender_key TEXT PRIMARY KEY,
         likes INTEGER NOT NULL DEFAULT 0,
         ban_level INTEGER NOT NULL DEFAULT 0,
         banned_until INTEGER NOT NULL DEFAULT 0,
-        last_ban_at INTEGER NOT NULL DEFAULT 0
+        last_ban_at INTEGER NOT NULL DEFAULT 0,
+        last_report_sent_at INTEGER NOT NULL DEFAULT 0,
+        report_count INTEGER NOT NULL DEFAULT 0,
+        last_report_received_at INTEGER NOT NULL DEFAULT 0
       );
-      CREATE TABLE IF NOT EXISTS ban_reports (
-        sender_key TEXT NOT NULL,
-        reporter_key TEXT NOT NULL,
-        created_at INTEGER NOT NULL,
-        PRIMARY KEY (sender_key, reporter_key)
-      );
-      CREATE INDEX IF NOT EXISTS ban_reports_recent ON ban_reports(sender_key, created_at);
       CREATE TABLE IF NOT EXISTS post_activity (
         created_at INTEGER NOT NULL
       );
@@ -949,11 +942,21 @@ export class AWordToSomeoneRoom extends DurableObject {
   private getSenderState(senderKey: string): SenderStateRow {
     const row = sqlRows<SenderStateRow>(
       this.ctx.storage.sql.exec(
-        'SELECT likes, ban_level, banned_until, last_ban_at FROM sender_state WHERE sender_key = ?',
+        'SELECT likes, ban_level, banned_until, last_ban_at, last_report_sent_at, report_count, last_report_received_at FROM sender_state WHERE sender_key = ?',
         senderKey,
       ),
     )[0]
-    return row ?? { likes: 0, ban_level: 0, banned_until: 0, last_ban_at: 0 }
+    return (
+      row ?? {
+        likes: 0,
+        ban_level: 0,
+        banned_until: 0,
+        last_ban_at: 0,
+        last_report_sent_at: 0,
+        report_count: 0,
+        last_report_received_at: 0,
+      }
+    )
   }
 
   private publicWord(word: MessageRow) {
@@ -962,6 +965,7 @@ export class AWordToSomeoneRoom extends DurableObject {
       text: word.text,
       country: word.country,
       createdAt: Number(word.created_at),
+      senderKey: word.sender_key,
       deliveredCount: Number(word.delivery_count),
       maxDeliveries: Number(word.target_deliveries),
       feedbackAvailable: true,
@@ -969,14 +973,8 @@ export class AWordToSomeoneRoom extends DurableObject {
   }
 
   private cleanupTransientData(now: number) {
-    this.ctx.storage.sql.exec('DELETE FROM deliveries WHERE expires_at < ?', now)
-    this.ctx.storage.sql.exec(
-      'DELETE FROM deliveries WHERE word_id IN (SELECT id FROM messages WHERE created_at < ?)',
-      now - MESSAGE_RETENTION_MS,
-    )
     this.ctx.storage.sql.exec('DELETE FROM messages WHERE created_at < ?', now - MESSAGE_RETENTION_MS)
     this.ctx.storage.sql.exec('DELETE FROM post_activity WHERE created_at < ?', now - POST_ACTIVITY_WINDOW_MS)
-    this.ctx.storage.sql.exec('DELETE FROM ban_reports WHERE created_at < ?', now - 24 * 60 * 60 * 1000)
     this.ctx.storage.sql.exec('DELETE FROM comments WHERE created_at < ?', now - COMMENT_RETENTION_MS)
     this.ctx.storage.sql.exec('DELETE FROM payment_comments WHERE created_at < ?', now - PAYMENT_COMMENT_RETENTION_MS)
   }
@@ -1035,9 +1033,12 @@ export class AWordToSomeoneRoom extends DurableObject {
       ban_level: number
       banned_until: number
       last_ban_at: number
+      last_report_sent_at: number
+      report_count: number
+      last_report_received_at: number
     }>(
       this.ctx.storage.sql.exec(
-        'SELECT sender_key, likes, ban_level, banned_until, last_ban_at FROM sender_state ORDER BY likes DESC, last_ban_at DESC',
+        'SELECT sender_key, likes, ban_level, banned_until, last_ban_at, last_report_sent_at, report_count, last_report_received_at FROM sender_state ORDER BY likes DESC, last_ban_at DESC',
       ),
     ).map((row) => ({
       senderKey: row.sender_key,
@@ -1045,6 +1046,9 @@ export class AWordToSomeoneRoom extends DurableObject {
       banLevel: Number(row.ban_level),
       bannedUntil: Number(row.banned_until),
       lastBanAt: Number(row.last_ban_at),
+      lastReportSentAt: Number(row.last_report_sent_at),
+      reportCount: Number(row.report_count),
+      lastReportReceivedAt: Number(row.last_report_received_at),
     }))
     const queuedWords = Number(
       sqlRows<{ count: number }>(this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM messages'))[0]?.count ?? 0,
@@ -1054,14 +1058,7 @@ export class AWordToSomeoneRoom extends DurableObject {
         this.ctx.storage.sql.exec('SELECT COALESCE(SUM(target_deliveries - delivery_count), 0) AS count FROM messages'),
       )[0]?.count ?? 0,
     )
-    const feedbackWaiting = Number(
-      sqlRows<{ count: number }>(
-        this.ctx.storage.sql.exec(
-          'SELECT COUNT(*) AS count FROM deliveries WHERE expires_at >= ? AND feedback_action IS NULL',
-          now,
-        ),
-      )[0]?.count ?? 0,
-    )
+    const feedbackWaiting = 0
     const postsLastFiveMinutes = Number(
       sqlRows<{ count: number }>(
         this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM post_activity WHERE created_at >= ?', now - POST_ACTIVITY_WINDOW_MS),
@@ -1069,7 +1066,7 @@ export class AWordToSomeoneRoom extends DurableObject {
     )
     const reportsLast24Hours = Number(
       sqlRows<{ count: number }>(
-        this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM ban_reports WHERE created_at >= ?', now - 24 * 60 * 60 * 1000),
+        this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM sender_state WHERE last_report_received_at >= ?', now - 24 * 60 * 60 * 1000),
       )[0]?.count ?? 0,
     )
     const activeBans = Number(
@@ -1392,30 +1389,15 @@ export class AWordToSomeoneRoom extends DurableObject {
         continue
       }
 
-      const deliveredKeys = new Set(
-        sqlRows<{ recipient_key: string }>(
-          this.ctx.storage.sql.exec('SELECT recipient_key FROM deliveries WHERE word_id = ?', word.id),
-        ).map((delivery) => delivery.recipient_key),
-      )
-
       for (const [ws, client] of this.clients) {
         if (!client.active) continue
         if (client.visitorKey === word.sender_key) continue
-        if (deliveredKeys.has(client.visitorKey)) continue
         if (now - client.lastReceivedAt < RECEIVE_COOLDOWN_MS) continue
         if (deliveredCount >= reachableTarget) break
 
-        deliveredKeys.add(client.visitorKey)
         deliveredCount += 1
         client.lastReceivedAt = now
         this.saveClient(ws as AttachedWebSocket, client)
-        this.ctx.storage.sql.exec(
-          'INSERT INTO deliveries (word_id, recipient_key, sender_key, expires_at) VALUES (?, ?, ?, ?)',
-          word.id,
-          client.visitorKey,
-          word.sender_key,
-          now + FEEDBACK_WINDOW_MS,
-        )
         this.ctx.storage.sql.exec('UPDATE messages SET delivery_count = ? WHERE id = ?', deliveredCount, word.id)
         this.send(ws, {
           type: 'word',
@@ -1440,14 +1422,8 @@ export class AWordToSomeoneRoom extends DurableObject {
     for (const word of this.getMessages()) {
       if (Number(word.delivery_count) >= Number(word.target_deliveries)) continue
 
-      const deliveredKeys = new Set(
-        sqlRows<{ recipient_key: string }>(
-          this.ctx.storage.sql.exec('SELECT recipient_key FROM deliveries WHERE word_id = ?', word.id),
-        ).map((delivery) => delivery.recipient_key),
-      )
-
       for (const client of this.clients.values()) {
-        if (!client.active || client.visitorKey === word.sender_key || deliveredKeys.has(client.visitorKey)) continue
+        if (!client.active || client.visitorKey === word.sender_key) continue
         const availableAt = client.lastReceivedAt + RECEIVE_COOLDOWN_MS
         if (availableAt <= now) continue
         nextDeliveryAt = nextDeliveryAt === null ? availableAt : Math.min(nextDeliveryAt, availableAt)
@@ -1459,113 +1435,76 @@ export class AWordToSomeoneRoom extends DurableObject {
     }
   }
 
-  private handleFeedback(
-    ws: WebSocket,
+  private async handleFeedback(
+    ws: AttachedWebSocket,
     client: ClientState,
     payload: Extract<IncomingPayload, { type: 'feedback' }>,
   ) {
-    const action = payload.action === 'like' || payload.action === 'ban' ? payload.action : null
+    const action = payload.action === 'like' ? 'like' : payload.action === 'ban' ? 'ban' : null
     const wordId = typeof payload.wordId === 'string' ? payload.wordId : ''
-    if (!action || !wordId) {
-      this.sendError(ws, 'invalid_feedback', 'いいねまたは禁止設定を選んでください。')
+    const targetSenderKey = typeof payload.targetSenderKey === 'string' ? payload.targetSenderKey : ''
+    if (!action || !wordId || !targetSenderKey) {
+      this.sendError(ws, 'invalid_feedback', 'フィードバックのリクエストが無効です。')
       return
     }
 
     const now = Date.now()
     this.cleanupTransientData(now)
-    const delivery = sqlRows<DeliveryRow>(
-      this.ctx.storage.sql.exec(
-        'SELECT sender_key, feedback_action FROM deliveries WHERE word_id = ? AND recipient_key = ? AND expires_at >= ?',
-        wordId,
-        client.visitorKey,
-        now,
-      ),
-    )[0]
-
-    if (!delivery) {
-      this.sendError(ws, 'feedback_expired', 'この言葉への反応期限が過ぎました。')
-      return
-    }
-    if (delivery.feedback_action) {
-      this.sendError(ws, 'feedback_already_sent', 'この言葉にはすでに反応しています。')
-      return
-    }
 
     if (action === 'like') {
       this.ctx.storage.sql.exec(
-        'UPDATE deliveries SET feedback_action = ? WHERE word_id = ? AND recipient_key = ?',
-        'like',
-        wordId,
-        client.visitorKey,
-      )
-      this.ctx.storage.sql.exec(
         'INSERT INTO sender_state (sender_key, likes) VALUES (?, 1) ON CONFLICT(sender_key) DO UPDATE SET likes = likes + 1',
-        delivery.sender_key,
+        targetSenderKey,
       )
       this.send(ws, { type: 'feedback', wordId, action: 'like' })
-      const likes = Number(this.getSenderState(delivery.sender_key).likes)
+      const likes = Number(this.getSenderState(targetSenderKey).likes)
       for (const [recipient, candidate] of this.clients) {
-        if (candidate.visitorKey === delivery.sender_key) {
+        if (candidate.visitorKey === targetSenderKey) {
           this.send(recipient, { type: 'posted', profile: { likes } })
         }
       }
       return
     }
 
-    const alreadyReportedSender = sqlRows<{ count: number }>(
-      this.ctx.storage.sql.exec(
-        'SELECT COUNT(*) AS count FROM ban_reports WHERE sender_key = ? AND reporter_key = ? AND created_at >= ?',
-        delivery.sender_key,
-        client.visitorKey,
-        now - 24 * 60 * 60 * 1000,
-      ),
-    )[0]?.count ?? 0
-    if (Number(alreadyReportedSender) > 0) {
-      this.sendError(ws, 'ban_sender_already_reported', '同じ送信者への禁止設定は24時間に1回までです。')
+    // action === 'ban'
+    const reporterState = this.getSenderState(client.visitorKey)
+    if (now - Number(reporterState.last_report_sent_at) < 24 * 60 * 60 * 1000) {
+      this.sendError(ws, 'ban_limit_reached', '禁止設定は24時間に1回までです。')
       return
     }
 
+    // 実行者の最終送信日時を更新
     this.ctx.storage.sql.exec(
-      'INSERT OR IGNORE INTO ban_reports (sender_key, reporter_key, created_at) VALUES (?, ?, ?)',
-      delivery.sender_key,
+      'INSERT INTO sender_state (sender_key, last_report_sent_at) VALUES (?, ?) ON CONFLICT(sender_key) DO UPDATE SET last_report_sent_at = excluded.last_report_sent_at',
       client.visitorKey,
       now,
     )
-    const usedReport = sqlRows<{ changes: number }>(this.ctx.storage.sql.exec('SELECT changes() AS changes'))[0]?.changes ?? 0
-    if (Number(usedReport) === 0) {
-      this.sendError(ws, 'ban_sender_already_reported', '同じ送信者への禁止設定はすでに行われています。')
-      return
-    }
 
-    this.ctx.storage.sql.exec(
-      'UPDATE deliveries SET feedback_action = ? WHERE word_id = ? AND recipient_key = ?',
-      'ban',
-      wordId,
-      client.visitorKey,
-    )
-
-    const reportCount = sqlRows<{ count: number }>(
-      this.ctx.storage.sql.exec(
-        'SELECT COUNT(*) AS count FROM ban_reports WHERE sender_key = ? AND created_at >= ?',
-        delivery.sender_key,
-        now - 24 * 60 * 60 * 1000,
-      ),
-    )[0]?.count ?? 0
+    // 受信者の通報カウント更新
+    const targetState = this.getSenderState(targetSenderKey)
+    const isReceivedExpired = now - Number(targetState.last_report_received_at) >= 24 * 60 * 60 * 1000
+    const nextReportCount = isReceivedExpired ? 1 : Number(targetState.report_count) + 1
     let bannedUntil = 0
 
-    if (Number(reportCount) >= BAN_REPORT_THRESHOLD) {
-      const state = this.getSenderState(delivery.sender_key)
-      const previousLevel = now - Number(state.last_ban_at) > BAN_RESET_MS ? 0 : Number(state.ban_level)
+    if (nextReportCount >= BAN_REPORT_THRESHOLD) {
+      const previousLevel = now - Number(targetState.last_ban_at) > BAN_RESET_MS ? 0 : Number(targetState.ban_level)
       const nextLevel = Math.min(previousLevel + 1, BAN_DURATIONS_MS.length)
       bannedUntil = now + BAN_DURATIONS_MS[nextLevel - 1]
       this.ctx.storage.sql.exec(
-        'INSERT INTO sender_state (sender_key, ban_level, banned_until, last_ban_at) VALUES (?, ?, ?, ?) ON CONFLICT(sender_key) DO UPDATE SET ban_level = excluded.ban_level, banned_until = excluded.banned_until, last_ban_at = excluded.last_ban_at',
-        delivery.sender_key,
+        'INSERT INTO sender_state (sender_key, ban_level, banned_until, last_ban_at, report_count, last_report_received_at) VALUES (?, ?, ?, ?, 0, ?) ON CONFLICT(sender_key) DO UPDATE SET ban_level = excluded.ban_level, banned_until = excluded.banned_until, last_ban_at = excluded.last_ban_at, report_count = 0, last_report_received_at = excluded.last_report_received_at',
+        targetSenderKey,
         nextLevel,
         bannedUntil,
         now,
       )
-      this.ctx.storage.sql.exec('DELETE FROM messages WHERE sender_key = ?', delivery.sender_key)
+      this.ctx.storage.sql.exec('DELETE FROM messages WHERE sender_key = ?', targetSenderKey)
+    } else {
+      this.ctx.storage.sql.exec(
+        'INSERT INTO sender_state (sender_key, report_count, last_report_received_at) VALUES (?, ?, ?) ON CONFLICT(sender_key) DO UPDATE SET report_count = excluded.report_count, last_report_received_at = excluded.last_report_received_at',
+        targetSenderKey,
+        nextReportCount,
+        now,
+      )
     }
 
     this.send(ws, { type: 'feedback', wordId, action: 'ban', bannedUntil })

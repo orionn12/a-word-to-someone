@@ -14,6 +14,9 @@ type SenderStateRow = {
   banLevel: number
   bannedUntil: number
   lastBanAt: number
+  lastReportSentAt: number
+  reportCount: number
+  lastReportReceivedAt: number
 }
 
 type CreatorComment = {
@@ -381,12 +384,16 @@ function App() {
                   return (
                     <li key={state.senderKey}>
                       <div className="admin-comment-meta">
-                        <span>{'\u30ad\u30fc: ' + state.senderKey.slice(0, 16) + '...'}</span>
-                        <span>{'\u7372\u5f97\u30cf\u30fc\u30c8: \u2764\ufe0f ' + state.likes}</span>
-                        <span>{'BAN\u30ec\u30d9\u30eb: ' + state.banLevel}</span>
-                        <span>{'\u72b6\u614b: ' + (isBanned ? '\u5236\u9650\u4e2d (' + new Date(state.bannedUntil).toLocaleDateString('ja-JP') + '\u307e\u3067)' : '\u6b63\u5e38')}</span>
+                        <span>キー: {state.senderKey.slice(0, 16)}...</span>
+                        <span>獲得ハート: ❤️ {state.likes}</span>
+                        <span>被通報数: ⚠️ {state.reportCount}/5</span>
+                        <span>BANレベル: {state.banLevel}</span>
+                        <span>状態: {isBanned ? `制限中 (${new Date(state.bannedUntil).toLocaleDateString('ja-JP')}まで)` : '正常'}</span>
+                        {state.lastReportSentAt ? (
+                          <span>最終通報送信: {new Date(state.lastReportSentAt).toLocaleTimeString('ja-JP')}</span>
+                        ) : null}
                       </div>
-                      <p style={{ fontSize: '12px', color: '#888', wordBreak: 'break-all' }}>{'Key: ' + state.senderKey}</p>
+                      <p style={{ fontSize: '12px', color: '#888', wordBreak: 'break-all' }}>Key: {state.senderKey}</p>
                     </li>
                   )
                 })}
