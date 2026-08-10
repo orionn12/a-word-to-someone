@@ -1138,7 +1138,7 @@ function App() {
     const textarea = textareaRef.current
     if (!textarea) return
     textarea.style.height = '0px'
-    textarea.style.height = `${Math.min(textarea.scrollHeight, 132)}px`
+    textarea.style.height = `${Math.min(textarea.scrollHeight, 300)}px`
   }, [text])
 
   useEffect(() => {
@@ -1601,6 +1601,23 @@ function App() {
             rows={1}
             disabled={inactive}
             onChange={(event) => updateText(event.target.value)}
+            onKeyDown={(event) => {
+              const isTouchDevice =
+                typeof window !== 'undefined' &&
+                ('ontouchstart' in window || navigator.maxTouchPoints > 0 || window.matchMedia('(pointer: coarse)').matches)
+
+              if (isTouchDevice) return
+
+              if (event.key === 'Enter') {
+                if (event.nativeEvent.isComposing) return
+                if (event.shiftKey) return
+
+                event.preventDefault()
+                if (!inactive && connected && text.trim() && !safetyBlock) {
+                  sendCurrentWord()
+                }
+              }
+            }}
           />
           <button
             className={listening ? 'icon-button mic-button active listening' : 'icon-button mic-button'}
