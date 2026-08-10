@@ -71,7 +71,8 @@ type AdminStats = {
   activeListeners: number
   activeBans: number
   connections: number
-  dailyMetrics: Array<{ day: string; connections: number; messages: number }>
+  dailyMetrics: Array<{ day: string; connections: number; messages: number; supportJpy: number }>
+  senderStates: Array<{ senderKey: string; likes: number; banLevel: number; bannedUntil: number; lastBanAt: number }>
   feedbackWaiting: number
   likesTotal: number
   maintenanceMode: boolean
@@ -132,15 +133,12 @@ const MAX_TEXT_LENGTH = 220
 const MAX_COMMENT_LENGTH = 800
 const MAX_HTTP_BODY_BYTES = 4_096
 const MAX_WEBSOCKET_PAYLOAD_BYTES = 2_048
-const RATE_WINDOW_MS = 60_000
-const RATE_LIMIT = 5
 const BAN_REPORT_THRESHOLD = 5
 const BAN_RESET_MS = 30 * 24 * 60 * 60 * 1000
 const BAN_DURATIONS_MS = [3, 7, 14, 30].map((days) => days * 24 * 60 * 60 * 1000)
 const COMMENT_WINDOW_MS = 24 * 60 * 60 * 1000
 const MAX_COMMENTS_PER_IP_PER_DAY = 3
 const MAX_PAYMENT_COMMENTS_PER_IP_PER_DAY = 2
-const COMMENT_IP_RETENTION_MS = 90 * 24 * 60 * 60 * 1000
 const COMMENT_RETENTION_MS = 180 * 24 * 60 * 60 * 1000
 const PAYMENT_COMMENT_RETENTION_MS = 180 * 24 * 60 * 60 * 1000
 const MESSAGE_RETENTION_MS = 24 * 60 * 60 * 1000
@@ -323,10 +321,6 @@ function securedText(value: string, init?: ResponseInit, admin = false) {
   const headers = securityHeaders(init?.headers, admin)
   if (!headers.has('cache-control')) headers.set('cache-control', 'no-store')
   return new Response(value, { ...init, headers })
-}
-
-function dayNumber(timestamp: number) {
-  return Math.floor(timestamp / (24 * 60 * 60 * 1000))
 }
 
 function sqlRows<T extends Record<string, unknown>>(cursor: unknown) {
@@ -874,27 +868,17 @@ export class AWordToSomeoneRoom extends DurableObject {
         banned_until INTEGER NOT NULL DEFAULT 0,
         last_ban_at INTEGER NOT NULL DEFAULT 0
       );
-      CREATE TABLE IF NOT EXISTS reporter_daily_limits (
-        reporter_key TEXT NOT NULL,
-        report_day INTEGER NOT NULL,
-        PRIMARY KEY (reporter_key, report_day)
-      );
       CREATE TABLE IF NOT EXISTS ban_reports (
         sender_key TEXT NOT NULL,
         reporter_key TEXT NOT NULL,
         created_at INTEGER NOT NULL,
-        PRIMARY KEY (sender_key, reporter_key, created_at)
+        PRIMARY KEY (sender_key, reporter_key)
       );
       CREATE INDEX IF NOT EXISTS ban_reports_recent ON ban_reports(sender_key, created_at);
       CREATE TABLE IF NOT EXISTS post_activity (
         created_at INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS post_activity_created_at ON post_activity(created_at);
-      CREATE TABLE IF NOT EXISTS post_rate_events (
-        sender_key TEXT NOT NULL,
-        created_at INTEGER NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS post_rate_events_sender_created_at ON post_rate_events(sender_key, created_at);
       CREATE TABLE IF NOT EXISTS service_settings (
         setting_key TEXT PRIMARY KEY,
         setting_value INTEGER NOT NULL
@@ -902,7 +886,8 @@ export class AWordToSomeoneRoom extends DurableObject {
       CREATE TABLE IF NOT EXISTS daily_metrics (
         day TEXT PRIMARY KEY,
         connections INTEGER NOT NULL DEFAULT 0,
-        messages INTEGER NOT NULL DEFAULT 0
+        messages INTEGER NOT NULL DEFAULT 0,
+        support_jpy INTEGER NOT NULL DEFAULT 0
       );
       CREATE TABLE IF NOT EXISTS comments (
         id TEXT PRIMARY KEY,
@@ -923,14 +908,6 @@ export class AWordToSomeoneRoom extends DurableObject {
       );
       CREATE INDEX IF NOT EXISTS payment_comments_created_at ON payment_comments(created_at);
       CREATE INDEX IF NOT EXISTS payment_comments_ip_created_at ON payment_comments(ip_address, created_at);
-      CREATE TABLE IF NOT EXISTS support_payments (
-        payment_id TEXT PRIMARY KEY,
-        event_id TEXT NOT NULL UNIQUE,
-        amount INTEGER NOT NULL,
-        currency TEXT NOT NULL,
-        created_at INTEGER NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS support_payments_created_at ON support_payments(created_at);
     `)
   }
 
@@ -999,18 +976,9 @@ export class AWordToSomeoneRoom extends DurableObject {
     )
     this.ctx.storage.sql.exec('DELETE FROM messages WHERE created_at < ?', now - MESSAGE_RETENTION_MS)
     this.ctx.storage.sql.exec('DELETE FROM post_activity WHERE created_at < ?', now - POST_ACTIVITY_WINDOW_MS)
-    this.ctx.storage.sql.exec('DELETE FROM post_rate_events WHERE created_at < ?', now - RATE_WINDOW_MS)
     this.ctx.storage.sql.exec('DELETE FROM ban_reports WHERE created_at < ?', now - 24 * 60 * 60 * 1000)
-    this.ctx.storage.sql.exec(
-      "UPDATE comments SET ip_address = 'expired' WHERE created_at < ? AND ip_address != 'expired'",
-      now - COMMENT_IP_RETENTION_MS,
-    )
     this.ctx.storage.sql.exec('DELETE FROM comments WHERE created_at < ?', now - COMMENT_RETENTION_MS)
     this.ctx.storage.sql.exec('DELETE FROM payment_comments WHERE created_at < ?', now - PAYMENT_COMMENT_RETENTION_MS)
-    this.ctx.storage.sql.exec(
-      "UPDATE payment_comments SET ip_address = 'expired' WHERE created_at < ? AND ip_address != 'expired'",
-      now - COMMENT_IP_RETENTION_MS,
-    )
   }
 
   private async scheduleCleanup() {
@@ -1053,12 +1021,30 @@ export class AWordToSomeoneRoom extends DurableObject {
 
   private getAdminStats(): AdminStats {
     const now = Date.now()
-    const dailyMetrics = sqlRows<{ day: string; connections: number; messages: number }>(
-      this.ctx.storage.sql.exec('SELECT day, connections, messages FROM daily_metrics ORDER BY day ASC'),
+    const dailyMetrics = sqlRows<{ day: string; connections: number; messages: number; support_jpy: number }>(
+      this.ctx.storage.sql.exec('SELECT day, connections, messages, COALESCE(support_jpy, 0) AS support_jpy FROM daily_metrics ORDER BY day ASC'),
     ).map((metric) => ({
       day: metric.day,
       connections: Number(metric.connections),
       messages: Number(metric.messages),
+      supportJpy: Number(metric.support_jpy),
+    }))
+    const senderStates = sqlRows<{
+      sender_key: string
+      likes: number
+      ban_level: number
+      banned_until: number
+      last_ban_at: number
+    }>(
+      this.ctx.storage.sql.exec(
+        'SELECT sender_key, likes, ban_level, banned_until, last_ban_at FROM sender_state ORDER BY likes DESC, last_ban_at DESC',
+      ),
+    ).map((row) => ({
+      senderKey: row.sender_key,
+      likes: Number(row.likes),
+      banLevel: Number(row.ban_level),
+      bannedUntil: Number(row.banned_until),
+      lastBanAt: Number(row.last_ban_at),
     }))
     const queuedWords = Number(
       sqlRows<{ count: number }>(this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM messages'))[0]?.count ?? 0,
@@ -1096,11 +1082,11 @@ export class AWordToSomeoneRoom extends DurableObject {
         this.ctx.storage.sql.exec('SELECT COALESCE(SUM(likes), 0) AS count FROM sender_state'),
       )[0]?.count ?? 0,
     )
-    const supportPayments = sqlRows<{ amount: number; count: number }>(
-      this.ctx.storage.sql.exec(
-        "SELECT COALESCE(SUM(amount), 0) AS amount, COUNT(*) AS count FROM support_payments WHERE currency = 'jpy'",
-      ),
-    )[0]
+    const supportTotalJpy = Number(
+      sqlRows<{ count: number }>(
+        this.ctx.storage.sql.exec('SELECT COALESCE(SUM(support_jpy), 0) AS count FROM daily_metrics'),
+      )[0]?.count ?? 0,
+    )
 
     return {
       activeByCountry: this.getConnectionsByCountry(),
@@ -1108,6 +1094,7 @@ export class AWordToSomeoneRoom extends DurableObject {
       activeBans,
       connections: this.clients.size,
       dailyMetrics,
+      senderStates,
       feedbackWaiting,
       likesTotal,
       maintenanceMode: this.isMaintenanceMode(),
@@ -1115,8 +1102,8 @@ export class AWordToSomeoneRoom extends DurableObject {
       postsLastFiveMinutes,
       queuedWords,
       reportsLast24Hours,
-      supportPaymentCount: Number(supportPayments?.count ?? 0),
-      supportTotalJpy: Number(supportPayments?.amount ?? 0),
+      supportPaymentCount: 0,
+      supportTotalJpy,
       updatedAt: now,
     }
   }
@@ -1235,13 +1222,11 @@ export class AWordToSomeoneRoom extends DurableObject {
       return new Response('Invalid support payment', { status: 400 })
     }
 
+    const day = jstDay(body.createdAt)
     this.ctx.storage.sql.exec(
-      'INSERT OR IGNORE INTO support_payments (payment_id, event_id, amount, currency, created_at) VALUES (?, ?, ?, ?, ?)',
-      body.paymentId,
-      body.eventId,
+      'INSERT INTO daily_metrics (day, connections, messages, support_jpy) VALUES (?, 0, 0, ?) ON CONFLICT(day) DO UPDATE SET support_jpy = support_jpy + excluded.support_jpy',
+      day,
       body.amount,
-      body.currency,
-      body.createdAt,
     )
     return Response.json({ ok: true })
   }
@@ -1321,11 +1306,6 @@ export class AWordToSomeoneRoom extends DurableObject {
       return
     }
 
-    if (this.isRateLimited(client.visitorKey, now)) {
-      this.sendError(ws, 'rate_limited', '続けて送信するには、少し時間をおいてください。')
-      return
-    }
-
     const text = sanitizeText(payload.text)
     if (!text) {
       this.sendError(ws, 'empty_text', '送信する前に言葉を入力してください。')
@@ -1339,8 +1319,6 @@ export class AWordToSomeoneRoom extends DurableObject {
     }
 
     const recipientCapacity = this.activeRecipientCapacity(client.visitorKey)
-
-    this.recordPostRate(client.visitorKey, now)
 
     const recentPosts = sqlRows<{ count: number }>(
       this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM post_activity WHERE created_at >= ?', now - POST_ACTIVITY_WINDOW_MS),
@@ -1547,15 +1525,15 @@ export class AWordToSomeoneRoom extends DurableObject {
       return
     }
 
-    const today = dayNumber(now)
     this.ctx.storage.sql.exec(
-      'INSERT OR IGNORE INTO reporter_daily_limits (reporter_key, report_day) VALUES (?, ?)',
+      'INSERT OR IGNORE INTO ban_reports (sender_key, reporter_key, created_at) VALUES (?, ?, ?)',
+      delivery.sender_key,
       client.visitorKey,
-      today,
+      now,
     )
-    const usedDailyReport = sqlRows<{ changes: number }>(this.ctx.storage.sql.exec('SELECT changes() AS changes'))[0]?.changes ?? 0
-    if (Number(usedDailyReport) === 0) {
-      this.sendError(ws, 'ban_limit_reached', '禁止設定は1日1回までです。')
+    const usedReport = sqlRows<{ changes: number }>(this.ctx.storage.sql.exec('SELECT changes() AS changes'))[0]?.changes ?? 0
+    if (Number(usedReport) === 0) {
+      this.sendError(ws, 'ban_sender_already_reported', '同じ送信者への禁止設定はすでに行われています。')
       return
     }
 
@@ -1564,12 +1542,6 @@ export class AWordToSomeoneRoom extends DurableObject {
       'ban',
       wordId,
       client.visitorKey,
-    )
-    this.ctx.storage.sql.exec(
-      'INSERT INTO ban_reports (sender_key, reporter_key, created_at) VALUES (?, ?, ?)',
-      delivery.sender_key,
-      client.visitorKey,
-      now,
     )
 
     const reportCount = sqlRows<{ count: number }>(
@@ -1612,23 +1584,6 @@ export class AWordToSomeoneRoom extends DurableObject {
     for (const ws of this.clients.keys()) {
       this.send(ws, payload)
     }
-  }
-
-  private isRateLimited(senderKey: string, now: number) {
-    const count = Number(
-      sqlRows<{ count: number }>(
-        this.ctx.storage.sql.exec(
-          'SELECT COUNT(*) AS count FROM post_rate_events WHERE sender_key = ? AND created_at >= ?',
-          senderKey,
-          now - RATE_WINDOW_MS,
-        ),
-      )[0]?.count ?? 0,
-    )
-    return count >= RATE_LIMIT
-  }
-
-  private recordPostRate(senderKey: string, now: number) {
-    this.ctx.storage.sql.exec('INSERT INTO post_rate_events (sender_key, created_at) VALUES (?, ?)', senderKey, now)
   }
 
   private sendError(ws: WebSocket, code: string, message: string) {

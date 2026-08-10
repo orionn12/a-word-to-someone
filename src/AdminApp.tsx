@@ -5,6 +5,15 @@ type DailyMetric = {
   day: string
   connections: number
   messages: number
+  supportJpy: number
+}
+
+type SenderStateRow = {
+  senderKey: string
+  likes: number
+  banLevel: number
+  bannedUntil: number
+  lastBanAt: number
 }
 
 type CreatorComment = {
@@ -34,6 +43,7 @@ type AdminStats = {
   activeBans: number
   connections: number
   dailyMetrics: DailyMetric[]
+  senderStates: SenderStateRow[]
   feedbackWaiting: number
   likesTotal: number
   maintenanceMode: boolean
@@ -48,7 +58,7 @@ type AdminStats = {
 
 type StatCard = {
   label: string
-  value: Exclude<keyof AdminStats, 'activeByCountry' | 'dailyMetrics' | 'maintenanceMode' | 'updatedAt'>
+  value: Exclude<keyof AdminStats, 'activeByCountry' | 'dailyMetrics' | 'senderStates' | 'maintenanceMode' | 'updatedAt'>
 }
 
 const CARDS: StatCard[] = [
@@ -98,16 +108,11 @@ async function translateToJapanese(value: string) {
   const Detector = window.LanguageDetector
   const Translator = window.Translator
   if (!Detector || !Translator || !value.trim()) return value
-
   try {
     const detector = await Detector.create()
-    const detected = (await detector.detect(value))[0]
-    const sourceLanguage = detected?.detectedLanguage || detected?.language || 'en'
-    if (sourceLanguage === 'ja') return value
-    const availability = Translator.availability
-      ? await Translator.availability({ sourceLanguage, targetLanguage: 'ja' })
-      : 'available'
-    if (availability === 'no' || availability === 'unavailable') return value
+    const results = await detector.detect(value)
+    const sourceLanguage = results[0]?.detectedLanguage
+    if (!sourceLanguage || sourceLanguage === 'ja') return value
     const translator = await Translator.create({ sourceLanguage, targetLanguage: 'ja' })
     return await translator.translate(value)
   } catch {
@@ -118,30 +123,30 @@ async function translateToJapanese(value: string) {
 async function translatePaymentComment(value: string) {
   const Detector = window.LanguageDetector
   const Translator = window.Translator
-  if (!Detector || !Translator || !value.trim()) return { japaneseBody: value, sourceLanguage: 'unknown' }
-
+  if (!Detector || !Translator || !value.trim()) {
+    return { japaneseBody: value, sourceLanguage: 'ja' }
+  }
   try {
     const detector = await Detector.create()
-    const detected = (await detector.detect(value))[0]
-    const sourceLanguage = detected?.detectedLanguage || detected?.language || 'unknown'
-    if (sourceLanguage === 'ja') return { japaneseBody: value, sourceLanguage }
-    const availability = Translator.availability
-      ? await Translator.availability({ sourceLanguage, targetLanguage: 'ja' })
-      : 'available'
-    if (availability === 'no' || availability === 'unavailable') return { japaneseBody: value, sourceLanguage }
+    const results = await detector.detect(value)
+    const sourceLanguage = results[0]?.detectedLanguage || 'ja'
+    if (sourceLanguage === 'ja') {
+      return { japaneseBody: value, sourceLanguage: 'ja' }
+    }
     const translator = await Translator.create({ sourceLanguage, targetLanguage: 'ja' })
-    return { japaneseBody: await translator.translate(value), sourceLanguage }
+    const japaneseBody = await translator.translate(value)
+    return { japaneseBody, sourceLanguage }
   } catch {
-    return { japaneseBody: value, sourceLanguage: 'unknown' }
+    return { japaneseBody: value, sourceLanguage: 'ja' }
   }
 }
 
-function formatLanguage(language: string) {
-  if (language === 'unknown') return '\u4e0d\u660e'
+function formatLanguage(code: string) {
+  if (!code || code === 'ja') return '\u65e5\u672c\u8a9e'
   try {
-    return new Intl.DisplayNames(['ja'], { type: 'language' }).of(language) ?? language
+    return new Intl.DisplayNames(['ja'], { type: 'language' }).of(code) ?? code
   } catch {
-    return language
+    return code
   }
 }
 
@@ -162,7 +167,7 @@ function DailyChart({
   title,
 }: {
   data: DailyMetric[]
-  metric: 'connections' | 'messages'
+  metric: 'connections' | 'messages' | 'supportJpy'
   title: string
 }) {
   const maximum = Math.max(1, ...data.map((item) => item[metric]))
@@ -172,7 +177,13 @@ function DailyChart({
     <section className="admin-chart" aria-label={title}>
       <header className="admin-chart-heading">
         <p>{title}</p>
-        <strong>{latest?.[metric] ?? 0}</strong>
+        <strong>
+          {metric === 'supportJpy'
+            ? new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY', maximumFractionDigits: 0 }).format(
+                latest?.[metric] ?? 0,
+              )
+            : latest?.[metric] ?? 0}
+        </strong>
       </header>
       {data.length ? (
         <>
@@ -203,7 +214,7 @@ function DailyChart({
 
 function App() {
   const [stats, setStats] = useState<AdminStats | null>(null)
-  const [tab, setTab] = useState<'overview' | 'comments' | 'payment-comments'>('overview')
+  const [tab, setTab] = useState<'overview' | 'sender-state' | 'comments' | 'payment-comments'>('overview')
   const [comments, setComments] = useState<DisplayComment[]>([])
   const [commentsLoaded, setCommentsLoaded] = useState(false)
   const [paymentComments, setPaymentComments] = useState<DisplayPaymentComment[]>([])
@@ -334,6 +345,13 @@ function App() {
             {'\u57fa\u672c\u60c5\u5831'}
           </button>
           <button
+            className={tab === 'sender-state' ? 'admin-tab selected' : 'admin-tab'}
+            type="button"
+            onClick={() => setTab('sender-state')}
+          >
+            {'\u9001\u4fe1\u8005\u30c7\u30fc\u30bf (sender_state)'}
+          </button>
+          <button
             className={tab === 'comments' ? 'admin-tab selected' : 'admin-tab'}
             type="button"
             onClick={() => setTab('comments')}
@@ -350,6 +368,33 @@ function App() {
         </nav>
         {error ? (
           <p className="admin-error">{error}</p>
+        ) : tab === 'sender-state' ? (
+          <section className="admin-comments" aria-label="\u9001\u4fe1\u8005\u30c7\u30fc\u30bf\u4e00\u89a7">
+            <div className="admin-countries-heading">
+              <p>{'\u767b\u9332\u9001\u4fe1\u8005\u4e00\u89a7 (`sender_state` \u8868)'}</p>
+              <strong>{stats?.senderStates ? stats.senderStates.length + '\u4ef6' : '-'}</strong>
+            </div>
+            {stats?.senderStates.length ? (
+              <ul className="admin-comment-list">
+                {stats.senderStates.map((state) => {
+                  const isBanned = state.bannedUntil > Date.now()
+                  return (
+                    <li key={state.senderKey}>
+                      <div className="admin-comment-meta">
+                        <span>{'\u30ad\u30fc: ' + state.senderKey.slice(0, 16) + '...'}</span>
+                        <span>{'\u7372\u5f97\u30cf\u30fc\u30c8: \u2764\ufe0f ' + state.likes}</span>
+                        <span>{'BAN\u30ec\u30d9\u30eb: ' + state.banLevel}</span>
+                        <span>{'\u72b6\u614b: ' + (isBanned ? '\u5236\u9650\u4e2d (' + new Date(state.bannedUntil).toLocaleDateString('ja-JP') + '\u307e\u3067)' : '\u6b63\u5e38')}</span>
+                      </div>
+                      <p style={{ fontSize: '12px', color: '#888', wordBreak: 'break-all' }}>{'Key: ' + state.senderKey}</p>
+                    </li>
+                  )
+                })}
+              </ul>
+            ) : (
+              <p className="admin-comments-empty">{'\u767b\u9332\u9001\u4fe1\u8005\u30c7\u30fc\u30bf\u306f\u307e\u3060\u3042\u308a\u307e\u305b\u3093\u3002'}</p>
+            )}
+          </section>
         ) : tab === 'comments' ? (
           <section className="admin-comments" aria-label="\u5236\u4f5c\u8005\u3078\u306e\u30b3\u30e1\u30f3\u30c8">
             {commentsLoading ? (
@@ -418,6 +463,11 @@ function App() {
                 data={recentDailyMetrics}
                 metric="messages"
                 title={'\u65e5\u5225\u9001\u4fe1\u30e1\u30c3\u30bb\u30fc\u30b8\u6570'}
+              />
+              <DailyChart
+                data={recentDailyMetrics}
+                metric="supportJpy"
+                title={'\u65e5\u5225\u652f\u63f4\u91d1\u984d'}
               />
             </div>
 
