@@ -47,6 +47,49 @@
   background: #fbfcf8;
 }
 
+.admin-sender-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+}
+
+.admin-sender-item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 20px;
+  border-bottom: 1px solid #d8dbd2;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.admin-sender-item:last-child {
+  border-bottom: 0;
+}
+
+.admin-sender-field {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-sender-field.key {
+  max-width: 240px;
+  color: #697069;
+  font-family: monospace;
+}
+
+.admin-sender-field.ip {
+  max-width: 150px;
+  color: #28775c;
+  font-family: monospace;
+  font-weight: 600;
+}
+
 .admin-comment-list {
   display: grid;
   margin: 0;

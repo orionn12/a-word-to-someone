@@ -16,6 +16,7 @@ type ClientState = {
   active: boolean
   lastReceivedAt: number
   visitorKey: string
+  ip: string
 }
 
 type MessageRow = {
@@ -29,6 +30,7 @@ type MessageRow = {
 }
 
 type SenderStateRow = {
+  ip_address: string
   likes: number
   ban_level: number
   banned_until: number
@@ -72,6 +74,7 @@ type AdminStats = {
   dailyMetrics: Array<{ day: string; connections: number; messages: number; supportJpy: number }>
   senderStates: Array<{
     senderKey: string
+    ipAddress: string
     likes: number
     banLevel: number
     bannedUntil: number
@@ -763,15 +766,22 @@ export class AWordToSomeoneRoom extends DurableObject {
       return new Response('Expected WebSocket upgrade', { status: 426 })
     }
 
-    const pair = new WebSocketPair()
-    const [client, server] = Object.values(pair) as [WebSocket, AttachedWebSocket]
+    const ip = ipFromRequest(request)
+    const visitorKey = await this.visitorKey(ip)
     const clientState: ClientState = {
       id: createId(),
       country: countryFromRequest(request),
       active: true,
       lastReceivedAt: 0,
-      visitorKey: await this.visitorKey(ipFromRequest(request)),
+      visitorKey,
+      ip,
     }
+
+    this.ctx.storage.sql.exec(
+      'INSERT INTO sender_state (sender_key, ip_address) VALUES (?, ?) ON CONFLICT(sender_key) DO UPDATE SET ip_address = excluded.ip_address',
+      visitorKey,
+      ip,
+    )
 
     server.serializeAttachment(clientState)
     this.ctx.acceptWebSocket(server)
@@ -860,6 +870,7 @@ export class AWordToSomeoneRoom extends DurableObject {
       CREATE INDEX IF NOT EXISTS messages_created_at ON messages(created_at);
       CREATE TABLE IF NOT EXISTS sender_state (
         sender_key TEXT PRIMARY KEY,
+        ip_address TEXT NOT NULL DEFAULT '',
         likes INTEGER NOT NULL DEFAULT 0,
         ban_level INTEGER NOT NULL DEFAULT 0,
         banned_until INTEGER NOT NULL DEFAULT 0,
@@ -903,6 +914,9 @@ export class AWordToSomeoneRoom extends DurableObject {
       CREATE INDEX IF NOT EXISTS payment_comments_ip_created_at ON payment_comments(ip_address, created_at);
     `)
 
+    try {
+      this.ctx.storage.sql.exec("ALTER TABLE sender_state ADD COLUMN ip_address TEXT NOT NULL DEFAULT ''")
+    } catch {}
     try {
       this.ctx.storage.sql.exec('ALTER TABLE sender_state ADD COLUMN last_report_sent_at INTEGER NOT NULL DEFAULT 0')
     } catch {}
@@ -1075,6 +1089,7 @@ export class AWordToSomeoneRoom extends DurableObject {
 
     let senderStates: Array<{
       senderKey: string
+      ipAddress: string
       likes: number
       banLevel: number
       bannedUntil: number
@@ -1086,6 +1101,7 @@ export class AWordToSomeoneRoom extends DurableObject {
     try {
       senderStates = sqlRows<{
         sender_key: string
+        ip_address: string
         likes: number
         ban_level: number
         banned_until: number
@@ -1095,10 +1111,11 @@ export class AWordToSomeoneRoom extends DurableObject {
         last_report_received_at: number
       }>(
         this.ctx.storage.sql.exec(
-          'SELECT sender_key, likes, ban_level, banned_until, last_ban_at, last_report_sent_at, report_count, last_report_received_at FROM sender_state ORDER BY likes DESC, last_ban_at DESC',
+          'SELECT sender_key, COALESCE(ip_address, "") AS ip_address, likes, ban_level, banned_until, last_ban_at, last_report_sent_at, report_count, last_report_received_at FROM sender_state ORDER BY likes DESC, last_ban_at DESC',
         ),
       ).map((row) => ({
         senderKey: row.sender_key,
+        ipAddress: row.ip_address,
         likes: Number(row.likes),
         banLevel: Number(row.ban_level),
         bannedUntil: Number(row.banned_until),
@@ -1111,16 +1128,18 @@ export class AWordToSomeoneRoom extends DurableObject {
       try {
         senderStates = sqlRows<{
           sender_key: string
+          ip_address?: string
           likes: number
           ban_level: number
           banned_until: number
           last_ban_at: number
         }>(
           this.ctx.storage.sql.exec(
-            'SELECT sender_key, likes, ban_level, banned_until, last_ban_at FROM sender_state ORDER BY likes DESC, last_ban_at DESC',
+            'SELECT sender_key, COALESCE(ip_address, "") AS ip_address, likes, ban_level, banned_until, last_ban_at FROM sender_state ORDER BY likes DESC, last_ban_at DESC',
           ),
         ).map((row) => ({
           senderKey: row.sender_key,
+          ipAddress: row.ip_address ?? '',
           likes: Number(row.likes),
           banLevel: Number(row.ban_level),
           bannedUntil: Number(row.banned_until),
@@ -1452,6 +1471,11 @@ export class AWordToSomeoneRoom extends DurableObject {
     this.ctx.storage.sql.exec('INSERT INTO post_activity (created_at) VALUES (?)', now)
     this.recordDailyMessage(now)
 
+    this.ctx.storage.sql.exec(
+      'INSERT INTO sender_state (sender_key, ip_address) VALUES (?, ?) ON CONFLICT(sender_key) DO UPDATE SET ip_address = excluded.ip_address',
+      client.visitorKey,
+      client.ip || '',
+    )
     this.send(ws, { type: 'posted', serverTime: now, profile: { likes: Number(senderState.likes) } })
     await this.distributeAvailableWords(now)
   }

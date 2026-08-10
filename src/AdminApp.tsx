@@ -10,6 +10,7 @@ type DailyMetric = {
 
 type SenderStateRow = {
   senderKey: string
+  ipAddress: string
   likes: number
   banLevel: number
   bannedUntil: number
@@ -378,22 +379,28 @@ function App() {
               <strong>{stats?.senderStates ? stats.senderStates.length + '\u4ef6' : '-'}</strong>
             </div>
             {stats?.senderStates.length ? (
-              <ul className="admin-comment-list">
+              <ul className="admin-sender-list">
                 {stats.senderStates.map((state) => {
                   const isBanned = state.bannedUntil > Date.now()
                   return (
-                    <li key={state.senderKey}>
-                      <div className="admin-comment-meta">
-                        <span>キー: {state.senderKey.slice(0, 16)}...</span>
-                        <span>獲得ハート: ❤️ {state.likes}</span>
-                        <span>被通報数: ⚠️ {state.reportCount}/5</span>
-                        <span>BANレベル: {state.banLevel}</span>
-                        <span>状態: {isBanned ? `制限中 (${new Date(state.bannedUntil).toLocaleDateString('ja-JP')}まで)` : '正常'}</span>
-                        {state.lastReportSentAt ? (
-                          <span>最終通報送信: {new Date(state.lastReportSentAt).toLocaleTimeString('ja-JP')}</span>
-                        ) : null}
-                      </div>
-                      <p style={{ fontSize: '12px', color: '#888', wordBreak: 'break-all' }}>Key: {state.senderKey}</p>
+                    <li className="admin-sender-item" key={state.senderKey}>
+                      <span className="admin-sender-field key" title={state.senderKey}>
+                        キー: {state.senderKey}
+                      </span>
+                      <span className="admin-sender-field ip" title={state.ipAddress || '未記録'}>
+                        IP: {state.ipAddress || '未記録'}
+                      </span>
+                      <span className="admin-sender-field likes">❤️ {state.likes}</span>
+                      <span className="admin-sender-field report">⚠️ {state.reportCount}/5</span>
+                      <span className="admin-sender-field ban">BAN: Lv.{state.banLevel}</span>
+                      <span className="admin-sender-field status">
+                        {isBanned ? `制限中 (${new Date(state.bannedUntil).toLocaleDateString('ja-JP')}まで)` : '正常'}
+                      </span>
+                      {state.lastReportSentAt ? (
+                        <span className="admin-sender-field report-sent">
+                          最終通報: {new Date(state.lastReportSentAt).toLocaleTimeString('ja-JP')}
+                        </span>
+                      ) : null}
                     </li>
                   )
                 })}
