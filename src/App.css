@@ -261,7 +261,7 @@
 .composer-main {
   display: grid;
   grid-template-columns: 1fr auto auto;
-  align-items: center;
+  align-items: flex-end;
   gap: 8px;
   min-height: 72px;
   padding: 10px 12px 10px 22px;
@@ -286,6 +286,7 @@ textarea {
   font: inherit;
   font-size: 18px;
   line-height: 1.45;
+  padding: 12px 0 10px;
 }
 
 textarea::-webkit-scrollbar {
