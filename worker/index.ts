@@ -902,6 +902,19 @@ export class AWordToSomeoneRoom extends DurableObject {
       CREATE INDEX IF NOT EXISTS payment_comments_created_at ON payment_comments(created_at);
       CREATE INDEX IF NOT EXISTS payment_comments_ip_created_at ON payment_comments(ip_address, created_at);
     `)
+
+    try {
+      this.ctx.storage.sql.exec('ALTER TABLE sender_state ADD COLUMN last_report_sent_at INTEGER NOT NULL DEFAULT 0')
+    } catch {}
+    try {
+      this.ctx.storage.sql.exec('ALTER TABLE sender_state ADD COLUMN report_count INTEGER NOT NULL DEFAULT 0')
+    } catch {}
+    try {
+      this.ctx.storage.sql.exec('ALTER TABLE sender_state ADD COLUMN last_report_received_at INTEGER NOT NULL DEFAULT 0')
+    } catch {}
+    try {
+      this.ctx.storage.sql.exec('ALTER TABLE daily_metrics ADD COLUMN support_jpy INTEGER NOT NULL DEFAULT 0')
+    } catch {}
   }
 
   private async visitorKey(ip: string) {
@@ -940,23 +953,41 @@ export class AWordToSomeoneRoom extends DurableObject {
   }
 
   private getSenderState(senderKey: string): SenderStateRow {
-    const row = sqlRows<SenderStateRow>(
-      this.ctx.storage.sql.exec(
-        'SELECT likes, ban_level, banned_until, last_ban_at, last_report_sent_at, report_count, last_report_received_at FROM sender_state WHERE sender_key = ?',
-        senderKey,
-      ),
-    )[0]
-    return (
-      row ?? {
-        likes: 0,
-        ban_level: 0,
-        banned_until: 0,
-        last_ban_at: 0,
+    try {
+      const row = sqlRows<SenderStateRow>(
+        this.ctx.storage.sql.exec(
+          'SELECT likes, ban_level, banned_until, last_ban_at, last_report_sent_at, report_count, last_report_received_at FROM sender_state WHERE sender_key = ?',
+          senderKey,
+        ),
+      )[0]
+      return (
+        row ?? {
+          likes: 0,
+          ban_level: 0,
+          banned_until: 0,
+          last_ban_at: 0,
+          last_report_sent_at: 0,
+          report_count: 0,
+          last_report_received_at: 0,
+        }
+      )
+    } catch {
+      const row = sqlRows<Partial<SenderStateRow>>(
+        this.ctx.storage.sql.exec(
+          'SELECT likes, ban_level, banned_until, last_ban_at FROM sender_state WHERE sender_key = ?',
+          senderKey,
+        ),
+      )[0]
+      return {
+        likes: Number(row?.likes ?? 0),
+        ban_level: Number(row?.ban_level ?? 0),
+        banned_until: Number(row?.banned_until ?? 0),
+        last_ban_at: Number(row?.last_ban_at ?? 0),
         last_report_sent_at: 0,
         report_count: 0,
         last_report_received_at: 0,
       }
-    )
+    }
   }
 
   private publicWord(word: MessageRow) {
@@ -1019,37 +1050,88 @@ export class AWordToSomeoneRoom extends DurableObject {
 
   private getAdminStats(): AdminStats {
     const now = Date.now()
-    const dailyMetrics = sqlRows<{ day: string; connections: number; messages: number; support_jpy: number }>(
-      this.ctx.storage.sql.exec('SELECT day, connections, messages, COALESCE(support_jpy, 0) AS support_jpy FROM daily_metrics ORDER BY day ASC'),
-    ).map((metric) => ({
-      day: metric.day,
-      connections: Number(metric.connections),
-      messages: Number(metric.messages),
-      supportJpy: Number(metric.support_jpy),
-    }))
-    const senderStates = sqlRows<{
-      sender_key: string
+    let dailyMetrics: Array<{ day: string; connections: number; messages: number; supportJpy: number }> = []
+    try {
+      dailyMetrics = sqlRows<{ day: string; connections: number; messages: number; support_jpy: number }>(
+        this.ctx.storage.sql.exec('SELECT day, connections, messages, COALESCE(support_jpy, 0) AS support_jpy FROM daily_metrics ORDER BY day ASC'),
+      ).map((metric) => ({
+        day: metric.day,
+        connections: Number(metric.connections),
+        messages: Number(metric.messages),
+        supportJpy: Number(metric.support_jpy),
+      }))
+    } catch {
+      try {
+        dailyMetrics = sqlRows<{ day: string; connections: number; messages: number }>(
+          this.ctx.storage.sql.exec('SELECT day, connections, messages FROM daily_metrics ORDER BY day ASC'),
+        ).map((metric) => ({
+          day: metric.day,
+          connections: Number(metric.connections),
+          messages: Number(metric.messages),
+          supportJpy: 0,
+        }))
+      } catch {}
+    }
+
+    let senderStates: Array<{
+      senderKey: string
       likes: number
-      ban_level: number
-      banned_until: number
-      last_ban_at: number
-      last_report_sent_at: number
-      report_count: number
-      last_report_received_at: number
-    }>(
-      this.ctx.storage.sql.exec(
-        'SELECT sender_key, likes, ban_level, banned_until, last_ban_at, last_report_sent_at, report_count, last_report_received_at FROM sender_state ORDER BY likes DESC, last_ban_at DESC',
-      ),
-    ).map((row) => ({
-      senderKey: row.sender_key,
-      likes: Number(row.likes),
-      banLevel: Number(row.ban_level),
-      bannedUntil: Number(row.banned_until),
-      lastBanAt: Number(row.last_ban_at),
-      lastReportSentAt: Number(row.last_report_sent_at),
-      reportCount: Number(row.report_count),
-      lastReportReceivedAt: Number(row.last_report_received_at),
-    }))
+      banLevel: number
+      bannedUntil: number
+      lastBanAt: number
+      lastReportSentAt: number
+      reportCount: number
+      lastReportReceivedAt: number
+    }> = []
+    try {
+      senderStates = sqlRows<{
+        sender_key: string
+        likes: number
+        ban_level: number
+        banned_until: number
+        last_ban_at: number
+        last_report_sent_at: number
+        report_count: number
+        last_report_received_at: number
+      }>(
+        this.ctx.storage.sql.exec(
+          'SELECT sender_key, likes, ban_level, banned_until, last_ban_at, last_report_sent_at, report_count, last_report_received_at FROM sender_state ORDER BY likes DESC, last_ban_at DESC',
+        ),
+      ).map((row) => ({
+        senderKey: row.sender_key,
+        likes: Number(row.likes),
+        banLevel: Number(row.ban_level),
+        bannedUntil: Number(row.banned_until),
+        lastBanAt: Number(row.last_ban_at),
+        lastReportSentAt: Number(row.last_report_sent_at),
+        reportCount: Number(row.report_count),
+        lastReportReceivedAt: Number(row.last_report_received_at),
+      }))
+    } catch {
+      try {
+        senderStates = sqlRows<{
+          sender_key: string
+          likes: number
+          ban_level: number
+          banned_until: number
+          last_ban_at: number
+        }>(
+          this.ctx.storage.sql.exec(
+            'SELECT sender_key, likes, ban_level, banned_until, last_ban_at FROM sender_state ORDER BY likes DESC, last_ban_at DESC',
+          ),
+        ).map((row) => ({
+          senderKey: row.sender_key,
+          likes: Number(row.likes),
+          banLevel: Number(row.ban_level),
+          bannedUntil: Number(row.banned_until),
+          lastBanAt: Number(row.last_ban_at),
+          lastReportSentAt: 0,
+          reportCount: 0,
+          lastReportReceivedAt: 0,
+        }))
+      } catch {}
+    }
+
     const queuedWords = Number(
       sqlRows<{ count: number }>(this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM messages'))[0]?.count ?? 0,
     )
@@ -1064,26 +1146,41 @@ export class AWordToSomeoneRoom extends DurableObject {
         this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM post_activity WHERE created_at >= ?', now - POST_ACTIVITY_WINDOW_MS),
       )[0]?.count ?? 0,
     )
-    const reportsLast24Hours = Number(
-      sqlRows<{ count: number }>(
-        this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM sender_state WHERE last_report_received_at >= ?', now - 24 * 60 * 60 * 1000),
-      )[0]?.count ?? 0,
-    )
-    const activeBans = Number(
-      sqlRows<{ count: number }>(
-        this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM sender_state WHERE banned_until > ?', now),
-      )[0]?.count ?? 0,
-    )
-    const likesTotal = Number(
-      sqlRows<{ count: number }>(
-        this.ctx.storage.sql.exec('SELECT COALESCE(SUM(likes), 0) AS count FROM sender_state'),
-      )[0]?.count ?? 0,
-    )
-    const supportTotalJpy = Number(
-      sqlRows<{ count: number }>(
-        this.ctx.storage.sql.exec('SELECT COALESCE(SUM(support_jpy), 0) AS count FROM daily_metrics'),
-      )[0]?.count ?? 0,
-    )
+    let reportsLast24Hours = 0
+    try {
+      reportsLast24Hours = Number(
+        sqlRows<{ count: number }>(
+          this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM sender_state WHERE last_report_received_at >= ?', now - 24 * 60 * 60 * 1000),
+        )[0]?.count ?? 0,
+      )
+    } catch {}
+
+    let activeBans = 0
+    try {
+      activeBans = Number(
+        sqlRows<{ count: number }>(
+          this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM sender_state WHERE banned_until > ?', now),
+        )[0]?.count ?? 0,
+      )
+    } catch {}
+
+    let likesTotal = 0
+    try {
+      likesTotal = Number(
+        sqlRows<{ count: number }>(
+          this.ctx.storage.sql.exec('SELECT COALESCE(SUM(likes), 0) AS count FROM sender_state'),
+        )[0]?.count ?? 0,
+      )
+    } catch {}
+
+    let supportTotalJpy = 0
+    try {
+      supportTotalJpy = Number(
+        sqlRows<{ count: number }>(
+          this.ctx.storage.sql.exec('SELECT COALESCE(SUM(support_jpy), 0) AS count FROM daily_metrics'),
+        )[0]?.count ?? 0,
+      )
+    } catch {}
 
     return {
       activeByCountry: this.getConnectionsByCountry(),
