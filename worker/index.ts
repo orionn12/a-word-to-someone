@@ -1047,14 +1047,9 @@ export default {
       return securedText('Not found', { status: 404 })
     }
 
-    // Google's OAuth consent screen needs the policy at a stable URL that does not depend on
-    // JavaScript. The page is generated at build time from the in-app policy text.
-    if (url.pathname === '/privacy') {
-      if (request.method !== 'GET' && request.method !== 'HEAD') return securedText('Method not allowed', { status: 405 })
-      const assetUrl = new URL(request.url)
-      assetUrl.pathname = '/privacy.html'
-      return securedResponse(await env.ASSETS.fetch(new Request(assetUrl, request)))
-    }
+    // /privacy is deliberately not handled here. The assets binding already serves
+    // public/privacy.html for the extensionless path, and rewriting it to /privacy.html
+    // makes the binding redirect back to /privacy, which loops forever.
 
     if (url.pathname === '/robots.txt') {
       if (request.method !== 'GET' && request.method !== 'HEAD') return securedText('Method not allowed', { status: 405 })
