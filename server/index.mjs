@@ -35,6 +35,9 @@ const app = express()
 const server = createServer(app)
 const wss = new WebSocketServer({ server, path: '/ws' })
 const clients = new Map()
+const accounts = new Map()
+const sessions = new Map()
+const SESSION_COOKIE = 'aw_session_dev'
 const senderStates = new Map()
 const deliveries = new Map()
 const reporterLimits = new Set()
@@ -62,11 +65,31 @@ function isAllowedDevelopmentOrigin(origin) {
   }
 }
 
-function normalizeVisitorKey(value) {
-  const key = String(value ?? '').trim()
+function expandIpv6(address) {
+  const halves = address.split('::')
+  if (halves.length > 2) return null
+
+  const head = halves[0] ? halves[0].split(':') : []
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(':') : []
+  if (![...head, ...tail].every((group) => /^[0-9a-f]{1,4}$/.test(group))) return null
+  if (halves.length === 1) return head.length === 8 ? head : null
+
+  const missing = 8 - head.length - tail.length
+  if (missing < 1) return null
+  return [...head, ...Array(missing).fill('0'), ...tail]
+}
+
+// Same rule as the Worker: an IPv6 line is identified by its /64 prefix, because the lower
+// half is rotated for privacy roughly once a day.
+function normalizeVisitorIp(value) {
+  const key = String(value ?? '').trim().toLowerCase()
   if (!key || key === '::1' || key === '::ffff:127.0.0.1') return '127.0.0.1'
   if (key.startsWith('::ffff:')) return key.slice('::ffff:'.length)
-  return key
+  if (!key.includes(':')) return key
+
+  const groups = expandIpv6(key)
+  if (!groups) return key
+  return `${groups.slice(0, 4).map((group) => group.replace(/^0+(?=.)/, '')).join(':')}::/64`
 }
 
 function sanitizeComment(value) {
@@ -132,6 +155,10 @@ app.use((req, res, next) => {
     .type('html')
     .send('<!doctype html><html lang="en"><meta charset="utf-8"><title>A Word to Someone</title><body><main><p>A Word to Someone</p><h1>Maintenance in progress</h1><p>Please try again later.</p></main></body></html>')
 })
+app.get('/privacy', (_req, res) => {
+  res.redirect(302, '/privacy.html')
+})
+
 app.get('/robots.txt', (_req, res) => {
   res.set('cache-control', 'public, max-age=86400').type('text').send('User-agent: *\nDisallow: /admin\n')
 })
@@ -149,6 +176,49 @@ app.use(express.static('dist', {
     else if (filePath.endsWith('.css') || filePath.endsWith('.js')) res.setHeader('cache-control', 'public, max-age=31536000, immutable')
   },
 }))
+
+// Development only. The production Worker performs a real Google OAuth exchange; this stub
+// exists so the signed-in interface can be exercised without Google credentials, and it is
+// never part of the deployed Worker.
+app.get('/auth/google/start', (req, res) => {
+  const sessionId = randomUUID()
+  const accountId = `dev-account-${readCookie(req.headers.cookie, 'dev_account') || randomUUID().slice(0, 8)}`
+  sessions.set(sessionId, accountId)
+  getAccount(accountId)
+  res.set('set-cookie', [
+    `${SESSION_COOKIE}=${sessionId}; HttpOnly; SameSite=Lax; Path=/; Max-Age=34560000`,
+    `dev_account=${accountId.replace('dev-account-', '')}; SameSite=Lax; Path=/; Max-Age=34560000`,
+  ])
+  res.redirect(302, '/')
+})
+
+app.post('/auth/logout', (req, res) => {
+  const sessionId = readCookie(req.headers.cookie, SESSION_COOKIE)
+  if (sessionId) sessions.delete(sessionId)
+  endSessionSockets(sessionId)
+  res.set('set-cookie', `${SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`).status(204).end()
+})
+
+app.post('/auth/account/delete', (req, res) => {
+  const sessionId = readCookie(req.headers.cookie, SESSION_COOKIE)
+  const accountId = (sessionId && sessions.get(sessionId)) || ''
+  if (accountId) {
+    accounts.delete(accountId)
+    for (const [id, key] of sessions) if (key === accountId) sessions.delete(id)
+  }
+  endSessionSockets(sessionId)
+  res.set('set-cookie', `${SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`).status(204).end()
+})
+
+function endSessionSockets(sessionId) {
+  if (!sessionId) return
+  for (const [ws, client] of clients) {
+    if (client.sessionId !== sessionId) continue
+    client.accountId = ''
+    client.sessionId = ''
+    send(ws, { type: 'session', account: false })
+  }
+}
 
 app.get('/health', (_req, res) => {
   res.json({
@@ -329,6 +399,25 @@ function getSenderState(key) {
   return senderStates.get(key)
 }
 
+function getAccount(key) {
+  if (!accounts.has(key)) accounts.set(key, { likes: 0 })
+  return accounts.get(key)
+}
+
+function readCookie(header, name) {
+  for (const part of String(header ?? '').split(';')) {
+    const separator = part.indexOf('=')
+    if (separator < 0) continue
+    if (part.slice(0, separator).trim() === name) return part.slice(separator + 1).trim()
+  }
+  return null
+}
+
+function accountIdForRequest(req) {
+  const sessionId = readCookie(req.headers.cookie, SESSION_COOKIE)
+  return (sessionId && sessions.get(sessionId)) || ''
+}
+
 function publicWord(word) {
   return {
     id: word.id,
@@ -337,7 +426,8 @@ function publicWord(word) {
     createdAt: word.createdAt,
     deliveredCount: word.deliveredTo.size,
     maxDeliveries: word.targetDeliveries,
-    feedbackAvailable: true,
+    likeAvailable: Boolean(word.senderAccountId),
+    reportAvailable: true,
   }
 }
 
@@ -351,12 +441,12 @@ function sendError(ws, code, message) {
 
 function sendSnapshot(ws) {
   const client = clients.get(ws)
-  const profile = client ? getSenderState(client.visitorKey) : { likes: 0 }
+  const accountId = client?.accountId || ''
   send(ws, {
     type: 'state',
     words: [],
     activeListeners: countActiveListeners(),
-    profile: { likes: profile.likes },
+    profile: { likes: accountId ? getAccount(accountId).likes : 0, account: Boolean(accountId) },
   })
 }
 
@@ -378,6 +468,10 @@ function cleanup(now) {
   }
 }
 
+function identityKey(client) {
+  return client.accountId ? `a:${client.accountId}` : `v:${client.ip}`
+}
+
 function deliveryTarget(recentPosts, eligibleListeners, likes) {
   let target = recentPosts === 0 ? 10 : recentPosts < Math.max(2, eligibleListeners) ? 6 : recentPosts < eligibleListeners * 2 ? 3 : 1
   if (likes >= 15) target += 2
@@ -389,13 +483,16 @@ function distributeAvailableWords() {
   const now = Date.now()
   for (const word of [...words]) {
     for (const [ws, client] of clients) {
-      if (!client.active || client.visitorKey === word.senderKey || word.deliveredTo.has(client.visitorKey)) continue
+      const recipientKey = identityKey(client)
+      if (!client.active || client.ip === word.senderIp || word.deliveredTo.has(recipientKey)) continue
+      if (word.senderAccountId && client.accountId === word.senderAccountId) continue
       if (now - client.lastReceivedAt < RECEIVE_COOLDOWN_MS || word.deliveredTo.size >= word.targetDeliveries) continue
 
-      word.deliveredTo.add(client.visitorKey)
+      word.deliveredTo.add(recipientKey)
       client.lastReceivedAt = now
-      deliveries.set(`${word.id}:${client.visitorKey}`, {
-        senderKey: word.senderKey,
+      deliveries.set(`${word.id}:${recipientKey}`, {
+        senderIp: word.senderIp,
+        senderAccountId: word.senderAccountId || '',
         expiresAt: now + FEEDBACK_WINDOW_MS,
         action: null,
       })
@@ -436,11 +533,13 @@ wss.on('connection', (ws, req) => {
   const client = {
     id: randomUUID(),
     country: req.headers['cf-ipcountry']?.toString() || 'unknown',
-    visitorKey: normalizeVisitorKey(
+    ip: normalizeVisitorIp(
       req.headers['x-forwarded-for']?.toString().split(',')[0].trim() || req.socket.remoteAddress || randomUUID(),
     ),
     active: true,
     lastReceivedAt: 0,
+    accountId: accountIdForRequest(req),
+    sessionId: readCookie(req.headers.cookie, SESSION_COOKIE) || '',
   }
   clients.set(ws, client)
   incrementDailyMetric('connections')
@@ -476,7 +575,7 @@ wss.on('connection', (ws, req) => {
 
     if (payload?.type === 'feedback') {
       const action = payload.action === 'like' || payload.action === 'ban' ? payload.action : null
-      const delivery = deliveries.get(`${payload.wordId}:${client.visitorKey}`)
+      const delivery = deliveries.get(`${payload.wordId}:${identityKey(client)}`)
       if (!action || !delivery || delivery.expiresAt < Date.now()) {
         sendError(ws, 'feedback_expired', 'この言葉への反応期限が過ぎました。')
         return
@@ -486,20 +585,28 @@ wss.on('connection', (ws, req) => {
         return
       }
       if (action === 'like') {
+        if (!delivery.senderAccountId) {
+          sendError(ws, 'like_unavailable', 'この言葉にはハートを送れません。')
+          return
+        }
+        if (delivery.senderAccountId === client.accountId || delivery.senderIp === client.ip) {
+          sendError(ws, 'like_self', '自分の言葉にはハートを送れません。')
+          return
+        }
         delivery.action = 'like'
-        const senderState = getSenderState(delivery.senderKey)
-        senderState.likes += 1
+        const account = getAccount(delivery.senderAccountId)
+        account.likes += 1
         send(ws, { type: 'feedback', wordId: payload.wordId, action })
         for (const [recipient, candidate] of clients) {
-          if (candidate.visitorKey === delivery.senderKey) {
-            send(recipient, { type: 'posted', profile: { likes: senderState.likes } })
+          if (candidate.accountId === delivery.senderAccountId) {
+            send(recipient, { type: 'posted', profile: { likes: account.likes } })
           }
         }
         return
       }
 
       const day = Math.floor(Date.now() / (24 * 60 * 60 * 1000))
-      const limitKey = `${client.visitorKey}:${day}`
+      const limitKey = `${client.ip}:${day}`
       if (reporterLimits.has(limitKey)) {
         sendError(ws, 'ban_limit_reached', '禁止設定は1日1回までです。')
         return
@@ -507,17 +614,17 @@ wss.on('connection', (ws, req) => {
       reporterLimits.add(limitKey)
       delivery.action = 'ban'
       const now = Date.now()
-      banReports.push({ senderKey: delivery.senderKey, reporterKey: client.visitorKey, createdAt: now })
-      const reports = banReports.filter((report) => report.senderKey === delivery.senderKey).length
+      banReports.push({ senderIp: delivery.senderIp, reporterIp: client.ip, createdAt: now })
+      const reports = banReports.filter((report) => report.senderIp === delivery.senderIp).length
       let bannedUntil = 0
       if (reports >= BAN_REPORT_THRESHOLD) {
-        const state = getSenderState(delivery.senderKey)
+        const state = getSenderState(delivery.senderIp)
         const previousLevel = now - state.lastBanAt > BAN_RESET_MS ? 0 : state.banLevel
         state.banLevel = Math.min(previousLevel + 1, BAN_DURATIONS_MS.length)
         state.lastBanAt = now
         state.bannedUntil = now + BAN_DURATIONS_MS[state.banLevel - 1]
         bannedUntil = state.bannedUntil
-        words = words.filter((word) => word.senderKey !== delivery.senderKey)
+        words = words.filter((word) => word.senderIp !== delivery.senderIp)
       }
       send(ws, { type: 'feedback', wordId: payload.wordId, action, bannedUntil })
       return
@@ -530,12 +637,12 @@ wss.on('connection', (ws, req) => {
 
     const now = Date.now()
     cleanup(now)
-    const state = getSenderState(client.visitorKey)
+    const state = getSenderState(client.ip)
     if (state.bannedUntil > now) {
       sendError(ws, 'sender_banned', `この回線からの送信は${new Date(state.bannedUntil).toLocaleDateString('ja-JP')}まで停止されています。`)
       return
     }
-    if (isRateLimited(client.visitorKey, now)) {
+    if (isRateLimited(client.ip, now)) {
       sendError(ws, 'rate_limited', '続けて送信するには、少し時間をおいてください。')
       return
     }
@@ -549,24 +656,26 @@ wss.on('connection', (ws, req) => {
       sendError(ws, safetyBlock.code, safetyBlock.message)
       return
     }
-    const eligible = [...clients.values()].filter((candidate) => candidate.active && candidate.visitorKey !== client.visitorKey && now - candidate.lastReceivedAt >= RECEIVE_COOLDOWN_MS)
+    const eligible = [...clients.values()].filter((candidate) => candidate.active && candidate.ip !== client.ip && now - candidate.lastReceivedAt >= RECEIVE_COOLDOWN_MS)
     if (!eligible.length) {
       sendError(ws, 'no_active_listeners', 'いまは受け取れる人がいません。')
       return
     }
-    recordPostRate(client.visitorKey, now)
+    recordPostRate(client.ip, now)
+    const accountLikes = client.accountId ? getAccount(client.accountId).likes : 0
     words = [...words, {
       id: randomUUID(),
       text,
       country: sanitizeText(payload.country || client.country) || 'unknown',
       createdAt: now,
-      senderKey: client.visitorKey,
-      targetDeliveries: deliveryTarget(postActivity.length, eligible.length, state.likes),
+      senderIp: client.ip,
+      senderAccountId: client.accountId || '',
+      targetDeliveries: deliveryTarget(postActivity.length, eligible.length, accountLikes),
       deliveredTo: new Set(),
     }].slice(-MAX_PENDING_WORDS)
     postActivity.push(now)
     incrementDailyMetric('messages', now)
-    send(ws, { type: 'posted', profile: { likes: state.likes } })
+    send(ws, { type: 'posted', profile: { likes: accountLikes } })
     distributeAvailableWords()
   })
 

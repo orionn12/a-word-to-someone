@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Heart, HeartHandshake, Mail, ShieldCheck } from 'lucide-react'
+import { Heart, HeartHandshake, LogIn, Mail, ShieldCheck, UserRound } from 'lucide-react'
 import './App.css'
 
 type BridgeWord = {
@@ -8,17 +8,24 @@ type BridgeWord = {
   text: string
   country: string
   createdAt: number
-  senderKey: string
   deliveredCount: number
   maxDeliveries: number
-  feedbackAvailable?: boolean
+  // The sender is no longer identified to recipients. The server decides who a reaction
+  // belongs to from its own delivery record.
+  likeAvailable?: boolean
+  reportAvailable?: boolean
 }
 
 type ServerState = {
   type: 'state'
   words: BridgeWord[]
   activeListeners: number
-  profile: { likes: number }
+  profile: { likes: number; account?: boolean }
+}
+
+type ServerSession = {
+  type: 'session'
+  account: boolean
 }
 
 type ServerWord = {
@@ -55,7 +62,15 @@ type ServerMaintenance = {
   type: 'maintenance'
 }
 
-type ServerPayload = ServerState | ServerWord | ServerStats | ServerPosted | ServerFeedback | ServerError | ServerMaintenance
+type ServerPayload =
+  | ServerState
+  | ServerWord
+  | ServerStats
+  | ServerPosted
+  | ServerFeedback
+  | ServerError
+  | ServerMaintenance
+  | ServerSession
 
 type SpeechRecognitionResultLike = {
   0: { transcript: string }
@@ -140,6 +155,7 @@ const MAX_COMMENT_LENGTH = 800
 const RECONNECT_BASE_MS = 1500
 const RECONNECT_MAX_MS = 30000
 const MAX_TRANSLATION_CACHE = 200
+const TRANSLATION_TIMEOUT_MS = 6000
 const TEXT_JA = {
   addressBlocked: '\u30e1\u30fc\u30eb\u30a2\u30c9\u30ec\u30b9\u3001IP\u30a2\u30c9\u30ec\u30b9\u3001\u30ed\u30fc\u30ab\u30eb\u30db\u30b9\u30c8\u306f\u9001\u4fe1\u3067\u304d\u307e\u305b\u3093\u3002',
   appNotice: '\u3053\u3053\u306f\u516c\u958b\u306b\u8fd1\u3044\u8a00\u8449\u306e\u6d41\u308c\u3067\u3059\u3002\u500b\u4eba\u60c5\u5831\u3001\u6a5f\u5bc6\u60c5\u5831\u3001\u30d1\u30b9\u30ef\u30fc\u30c9\u3001\u696d\u52d9\u79d8\u5bc6\u3001\u9055\u6cd5\u307e\u305f\u306f\u6709\u5bb3\u306a\u5185\u5bb9\u306f\u5165\u529b\u3057\u306a\u3044\u3067\u304f\u3060\u3055\u3044\u3002',
@@ -215,6 +231,18 @@ const TEXT_JA = {
   autoVoiceOff: '\u81ea\u52d5\u8aad\u307f\u4e0a\u3052\u30aa\u30d5',
   close: '\u9589\u3058\u308b',
   banConfirm: '\u3053\u306e\u9001\u4fe1\u8005\u3092\u5b89\u5168\u4e0a\u306e\u7406\u7531\u3067\u7981\u6b62\u8a2d\u5b9a\u306b\u3057\u307e\u3059\u304b\uff1f\n\u7981\u6b62\u8a2d\u5b9a\u304c\u8907\u6570\u306e\u5229\u7528\u8005\u304b\u3089\u4e00\u5b9a\u671f\u9593\u4e2d\u306b\u4e00\u5b9a\u6570\u96c6\u307e\u308b\u3068\u3001\u8a72\u5f53\u3059\u308b\u9001\u4fe1\u8005\u306f\u4e00\u5b9a\u671f\u9593\u9001\u4fe1\u3067\u304d\u306a\u304f\u306a\u308a\u307e\u3059\u3002\n\u610f\u898b\u306e\u9055\u3044\u3084\u5358\u306a\u308b\u4e0d\u5feb\u611f\u3060\u3051\u3067\u306e\u4f7f\u7528\u306f\u907f\u3051\u3066\u304f\u3060\u3055\u3044\u3002',
+  signIn: '\u30ed\u30b0\u30a4\u30f3',
+  signOut: '\u30ed\u30b0\u30a2\u30a6\u30c8',
+  signedInLabel: '\u30ed\u30b0\u30a4\u30f3\u4e2d',
+  loginTitle: '\u30ed\u30b0\u30a4\u30f3',
+  loginWhy: '\u30ed\u30b0\u30a4\u30f3\u3059\u308b\u3068\u3001\u3042\u306a\u305f\u306e\u8a00\u8449\u306b\u30cf\u30fc\u30c8\u3092\u53d7\u3051\u53d6\u308c\u308b\u3088\u3046\u306b\u306a\u308a\u307e\u3059\u3002\u30ed\u30b0\u30a4\u30f3\u3057\u3066\u3044\u306a\u3044\u5834\u5408\u3082\u3001\u8a00\u8449\u306e\u9001\u4fe1\u3068\u53d7\u4fe1\u3001\u30cf\u30fc\u30c8\u3092\u9001\u308b\u3053\u3068\u3001\u7981\u6b62\u8a2d\u5b9a\u306f\u3053\u308c\u307e\u3067\u3069\u304a\u308a\u4f7f\u3048\u307e\u3059\u3002',
+  loginProvider: '\u30ed\u30b0\u30a4\u30f3\u306b\u306fGoogle\u30a2\u30ab\u30a6\u30f3\u30c8\u3092\u4f7f\u3044\u307e\u3059\u3002\u30d1\u30b9\u30ef\u30fc\u30c9\u306f\u3053\u306e\u30b5\u30fc\u30d3\u30b9\u3067\u306f\u4f5c\u3089\u305a\u3001\u53d7\u3051\u53d6\u308a\u3082\u3057\u307e\u305b\u3093\u3002',
+  loginNoData: '\u6c0f\u540d\u3001\u30e1\u30fc\u30eb\u30a2\u30c9\u30ec\u30b9\u3001\u30d7\u30ed\u30d5\u30a3\u30fc\u30eb\u5199\u771f\u306f\u53d6\u5f97\u3057\u307e\u305b\u3093\u3002Google\u304b\u3089\u53d7\u3051\u53d6\u308b\u3001\u3053\u306e\u30b5\u30fc\u30d3\u30b9\u5c02\u7528\u306e\u7b26\u53f7\u3060\u3051\u3092\u4fdd\u5b58\u3057\u3001\u30cf\u30fc\u30c8\u306e\u96c6\u8a08\u306b\u3060\u3051\u4f7f\u3044\u307e\u3059\u3002',
+  loginWithGoogle: 'Google\u3067\u30ed\u30b0\u30a4\u30f3',
+  loginDeleteAccount: '\u30a2\u30ab\u30a6\u30f3\u30c8\u3092\u524a\u9664',
+  loginDeleteConfirm: '\u30a2\u30ab\u30a6\u30f3\u30c8\u3092\u524a\u9664\u3057\u307e\u3059\u304b\uff1f\n\u53d7\u3051\u53d6\u3063\u305f\u30cf\u30fc\u30c8\u306f\u5143\u306b\u623b\u305b\u307e\u305b\u3093\u3002',
+  loginFailed: '\u30ed\u30b0\u30a4\u30f3\u3067\u304d\u307e\u305b\u3093\u3067\u3057\u305f\u3002\u3082\u3046\u4e00\u5ea6\u304a\u8a66\u3057\u304f\u3060\u3055\u3044\u3002',
+  likeNeedsSender: '\u3053\u306e\u8a00\u8449\u306e\u9001\u4fe1\u8005\u306f\u30ed\u30b0\u30a4\u30f3\u3057\u3066\u3044\u306a\u3044\u305f\u3081\u3001\u30cf\u30fc\u30c8\u3092\u9001\u308c\u307e\u305b\u3093\u3002',
 }
 
 type UiText = { [Key in keyof typeof TEXT_JA]: string }
@@ -295,10 +323,26 @@ const TEXT_EN: UiText = {
   close: 'Close',
   banConfirm:
     'Report this sender for a safety issue?\nIf safety reports accumulate from multiple people over a period of time, the sender may be temporarily prevented from sending.\nDo not use this for ordinary disagreement or mere dislike.',
+  signIn: 'Sign in',
+  signOut: 'Sign out',
+  signedInLabel: 'Signed in',
+  loginTitle: 'Sign in',
+  loginWhy:
+    'Signing in lets your words receive hearts. Without signing in you can still send and receive words, send hearts, and use safety reports exactly as before.',
+  loginProvider:
+    'Signing in uses a Google account. This service never creates or receives a password of its own.',
+  loginNoData:
+    'No name, email address, or profile picture is requested. Only the identifier Google returns for this service is stored, and it is used only to count hearts.',
+  loginWithGoogle: 'Sign in with Google',
+  loginDeleteAccount: 'Delete account',
+  loginDeleteConfirm: 'Delete your account?\nHearts you have received cannot be restored.',
+  loginFailed: 'Could not sign in. Please try again.',
+  likeNeedsSender: 'The sender of this word is not signed in, so it cannot receive a heart.',
 }
 
 const CURRENT_PRIVACY_POLICY_JA = [
-  'このサービスは、短い言葉を他の利用者に届ける公開型サービスです。アカウント登録は必要ありませんが、言葉と送信元の国・地域ラベルは受信者に表示されます。個人情報、機密情報、パスワード、認証コード、決済情報は投稿しないでください。',
+  'このサービスは、短い言葉を他の利用者に届ける公開型サービスです。言葉の送信と受信にアカウントは必要ありません。ハートを受け取る場合のみGoogleアカウントでのログインが必要です。言葉と送信元の国・地域ラベルは受信者に表示されます。個人情報、機密情報、パスワード、認証コード、決済情報は投稿しないでください。',
+  'Googleでログインした場合、Googleから受け取る利用者識別子（sub）を保存し、ハートの集計とログイン状態の維持にのみ使用します。この識別子はこのサービス専用の符号で、氏名やメールアドレスを含まず、他のサービスで同じ人を特定するために使うことはできません。氏名、メールアドレス、プロフィール写真は要求も取得もしません。パスワードはこのサービスでは作成も受領もしません。ログイン状態を保つための値をCookieに保存します。ログアウトすると無効になり、アカウント削除を選ぶと、アカウントと受け取ったハートは削除されます。',
   '送信した言葉は選ばれた受信者への配信後に削除されます。配信されなかった待機中の言葉も24時間後に削除されます。ただし、受信者による閲覧、保存、再送を運営が完全に防ぐことはできません。このサービスは非公開の連絡手段ではありません。',
   '不正利用を防ぐため、接続元IPアドレスから復元できない識別子を作り、送信制限、ハート、禁止設定の集計に使用します。通常の言葉の送信について、接続元IPアドレスそのものは保存しません。',
   '国・地域情報はCloudflareが提供する接続情報から取得し、配信、国・地域ラベル、接続数の表示に使用します。国籍、住所、正確な位置、使用言語を示すものではなく、不正確な場合があります。',
@@ -313,7 +357,8 @@ const CURRENT_PRIVACY_POLICY_JA = [
 ]
 
 const CURRENT_PRIVACY_POLICY_EN = [
-  'This is a public service that sends short words to other users. No account is required, but each word and its sender country or region label are shown to its recipients. Do not submit personal information, confidential information, passwords, authentication codes, or payment information.',
+  'This is a public service that sends short words to other users. No account is required to send or receive words; signing in with Google is required only to receive hearts. Each word and its sender country or region label are shown to its recipients. Do not submit personal information, confidential information, passwords, authentication codes, or payment information.',
+  'When you sign in with Google, the user identifier (sub) returned by Google is stored and used only to count hearts and to keep you signed in. That identifier is specific to this service, contains no name or email address, and cannot be used to identify the same person on another service. No name, email address, or profile picture is requested or received. This service never creates or receives a password. A cookie stores the value that keeps you signed in; signing out invalidates it, and choosing to delete your account removes the account and the hearts it received.',
   'A submitted word is removed after delivery to its selected recipients. Undelivered queued words are also deleted after 24 hours. However, the operator cannot fully prevent recipients from viewing, capturing, or retransmitting it. This service is not a private communication channel.',
   'To prevent abuse, the service derives a non-reversible identifier from the connection IP address and uses it for sending limits, hearts, and safety-report aggregation. The service does not store the connection IP address for ordinary word submissions.',
   'Country or region information is obtained from connection information provided by Cloudflare and is used for delivery, country or region labels, and connection counts. It does not identify nationality, address, exact location, or language and can be inaccurate.',
@@ -501,7 +546,14 @@ async function translateForDisplay(value: string, targetLanguage: string): Promi
   const cached = translationCache.get(cacheKey)
   if (cached) return cached
 
-  const result = await computeTranslation(value, targetLanguage)
+  // Creating a translator can hang while a model downloads. A timeout keeps one slow word
+  // from stalling the rest, and the result is not cached so it can succeed later.
+  const result = await Promise.race([
+    computeTranslation(value, targetLanguage),
+    new Promise<{ text: string; status: TranslationStatus }>((resolve) =>
+      setTimeout(() => resolve({ text: value, status: 'failed' }), TRANSLATION_TIMEOUT_MS),
+    ),
+  ])
   // A failure is usually temporary, so only settled results are remembered.
   if (result.status !== 'failed') {
     if (translationCache.size >= MAX_TRANSLATION_CACHE) {
@@ -659,7 +711,10 @@ function App() {
   const [senderLikes, setSenderLikes] = useState(0)
   const [likeBurstKey, setLikeBurstKey] = useState(0)
   const [feedbackByWord, setFeedbackByWord] = useState<Record<string, 'like' | 'ban'>>({})
-  const [dialog, setDialog] = useState<'privacy' | 'comment' | 'support' | null>(null)
+  const [signedIn, setSignedIn] = useState(false)
+  const [loginStatus, setLoginStatus] = useState('')
+  const [authPending, setAuthPending] = useState(false)
+  const [dialog, setDialog] = useState<'privacy' | 'comment' | 'support' | 'login' | null>(null)
   const [policyParagraphs, setPolicyParagraphs] = useState<string[]>([])
   const [commentText, setCommentText] = useState('')
   const [commentStatus, setCommentStatus] = useState('')
@@ -698,6 +753,21 @@ function App() {
   useEffect(() => {
     document.documentElement.lang = targetLanguage
   }, [targetLanguage])
+
+  // The sign-in flow reports failure by redirecting back with a marker. It is removed from
+  // the address bar so a later reload does not show the message again.
+  useEffect(() => {
+    const outcome = new URLSearchParams(location.search).get('login')
+    if (outcome !== 'failed' && outcome !== 'denied') return
+    if (outcome === 'failed') {
+      setLoginStatus(ui.loginFailed)
+      setDialog('login')
+    }
+    const cleaned = new URL(location.href)
+    cleaned.searchParams.delete('login')
+    history.replaceState(null, '', cleaned.pathname + cleaned.search + cleaned.hash)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   useEffect(() => {
     pausedRef.current = paused
@@ -802,6 +872,11 @@ function App() {
     if (payload.type === 'state') {
       // Presence/state snapshots only refresh profile. Received words stay local.
       syncSenderLikes(payload.profile.likes)
+      setSignedIn(Boolean(payload.profile.account))
+    }
+    if (payload.type === 'session') {
+      // The server ends a session on sign-out, or when it has expired under an open socket.
+      setSignedIn(payload.account)
     }
     if (payload.type === 'word') {
       setWords((current) =>
@@ -1033,27 +1108,34 @@ function App() {
   useEffect(() => {
     let cancelled = false
 
-    async function updateDisplayWords() {
-      if (!words.length) {
-        if (!cancelled) setDisplayWords([])
-        return
+    // A word is shown the moment it arrives, in its original text. Waiting for the browser's
+    // translator would leave the screen empty whenever a model is slow, downloading or
+    // unavailable, which is far worse than showing text that has not been translated yet.
+    setDisplayWords((current) =>
+      words.map((word) => {
+        const shown = current.find((item) => item.id === word.id)
+        return shown && shown.text === word.text
+          ? { ...word, displayText: shown.displayText, translationStatus: shown.translationStatus }
+          : { ...word, displayText: word.text, translationStatus: 'idle' }
+      }),
+    )
+
+    async function translatePending() {
+      for (const word of words) {
+        const translated = await translateForDisplay(word.text, targetLanguage)
+        if (cancelled) return
+        if (translated.status !== 'translated') continue
+        setDisplayWords((current) =>
+          current.map((item) =>
+            item.id === word.id
+              ? { ...item, displayText: translated.text, translationStatus: translated.status }
+              : item,
+          ),
+        )
       }
-
-      const nextWords = await Promise.all(
-        words.map(async (word) => {
-          const translated = await translateForDisplay(word.text, targetLanguage)
-          return {
-            ...word,
-            displayText: translated.text,
-            translationStatus: translated.status,
-          }
-        }),
-      )
-
-      if (!cancelled) setDisplayWords(nextWords)
     }
 
-    updateDisplayWords()
+    void translatePending()
 
     return () => {
       cancelled = true
@@ -1246,16 +1328,40 @@ function App() {
     resetIdleTimer()
   }
 
+  // Sign-out and account deletion clear the cookie server-side, so the page is reloaded to
+  // drop every trace of the session from this tab, including the open socket.
+  async function submitAuthAction(path: string) {
+    if (authPending) return
+    setAuthPending(true)
+    setLoginStatus('')
+    try {
+      const response = await fetch(apiUrl(path), { method: 'POST', credentials: 'same-origin' })
+      if (!response.ok) throw new Error(ui.serverError)
+      location.assign('/')
+    } catch {
+      setLoginStatus(ui.serverError)
+      setAuthPending(false)
+    }
+  }
+
+  async function submitSignOut() {
+    await submitAuthAction('/auth/logout')
+  }
+
+  async function submitAccountDelete() {
+    if (!window.confirm(ui.loginDeleteConfirm)) return
+    await submitAuthAction('/auth/account/delete')
+  }
+
   function sendFeedback(wordId: string, action: 'like' | 'ban') {
     if (inactive || socketRef.current?.readyState !== WebSocket.OPEN || feedbackByWord[wordId]) return
-    const targetWord = words.find((w) => w.id === wordId)
-    if (!targetWord || !targetWord.senderKey) return
+    const targetWord = words.find((word) => word.id === wordId)
+    if (!targetWord) return
+    if (action === 'like' && !targetWord.likeAvailable) return
     if (action === 'ban' && !window.confirm(ui.banConfirm)) return
     pendingFeedbackRef.current = { wordId, action }
     setFeedbackByWord((current) => ({ ...current, [wordId]: action }))
-    socketRef.current.send(
-      JSON.stringify({ type: 'feedback', wordId, action, targetSenderKey: targetWord.senderKey }),
-    )
+    socketRef.current.send(JSON.stringify({ type: 'feedback', wordId, action }))
   }
 
   async function submitComment(event: FormEvent) {
@@ -1396,6 +1502,40 @@ function App() {
         </section>
       )}
 
+      {dialog === 'login' && (
+        <section className="dialog-backdrop" role="dialog" aria-modal="true" aria-labelledby="login-title">
+          <div className="dialog-panel login-panel">
+            <header className="dialog-header">
+              <h2 id="login-title">{ui.loginTitle}</h2>
+              <button className="dialog-close" type="button" onClick={() => setDialog(null)} aria-label={ui.close}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+            </header>
+            <p className="login-copy">{ui.loginWhy}</p>
+            <p className="login-copy">{ui.loginProvider}</p>
+            <p className="comment-disclosure">{ui.loginNoData}</p>
+            {loginStatus && <p className="comment-status">{loginStatus}</p>}
+            {signedIn ? (
+              <>
+                <button className="dialog-submit" type="button" disabled={authPending} onClick={() => void submitSignOut()}>
+                  {authPending ? ui.sending : ui.signOut}
+                </button>
+                <button className="login-delete" type="button" disabled={authPending} onClick={() => void submitAccountDelete()}>
+                  {ui.loginDeleteAccount}
+                </button>
+              </>
+            ) : (
+              // A plain navigation, not a form: form-action in the CSP would block a POST.
+              <a className="dialog-submit login-google" href="/auth/google/start">
+                {ui.loginWithGoogle}
+              </a>
+            )}
+          </div>
+        </section>
+      )}
+
       {dialog === 'privacy' && (
         <section className="dialog-backdrop" role="dialog" aria-modal="true" aria-labelledby="privacy-title">
           <div className="dialog-panel privacy-panel">
@@ -1506,12 +1646,24 @@ function App() {
           <p className="tagline">{ui.tagline}</p>
         </div>
         <div className="top-right">
-          <div className="sender-likes" title={ui.senderLikesTitle}>
-            <span className={likeBurstKey ? 'sender-likes-content is-bursting' : 'sender-likes-content'} key={likeBurstKey}>
-              <span className="sender-heart" aria-hidden="true" /> {senderLikes}
-            </span>
-          </div>
+          {/* Only an account can hold hearts, so the counter is meaningless when signed out. */}
+          {signedIn && (
+            <div className="sender-likes" title={ui.senderLikesTitle}>
+              <span className={likeBurstKey ? 'sender-likes-content is-bursting' : 'sender-likes-content'} key={likeBurstKey}>
+                <span className="sender-heart" aria-hidden="true" /> {senderLikes}
+              </span>
+            </div>
+          )}
           <div className="top-actions" aria-label={ui.controlsLabel}>
+            <button
+              className={signedIn ? 'top-icon login-icon active' : 'top-icon login-icon'}
+              type="button"
+              onClick={() => setDialog('login')}
+              title={signedIn ? ui.signedInLabel : ui.signIn}
+              aria-label={signedIn ? ui.signedInLabel : ui.signIn}
+            >
+              {signedIn ? <UserRound aria-hidden="true" /> : <LogIn aria-hidden="true" />}
+            </button>
             <button className="top-icon privacy-icon" type="button" onClick={() => setDialog('privacy')} title={ui.privacyButton} aria-label={ui.privacyButton}>
               <ShieldCheck aria-hidden="true" />
             </button>
@@ -1565,16 +1717,20 @@ function App() {
                     </div>
                   </div>
                   <div className="word-feedback" aria-label={ui.feedbackLabel}>
-                  <button
-                    className={feedbackByWord[word.id] === 'like' ? 'feedback-button selected' : 'feedback-button'}
-                    type="button"
-                    disabled={inactive || !connected || Boolean(feedbackByWord[word.id])}
-                  onClick={() => sendFeedback(word.id, 'like')}
-                    title={feedbackByWord[word.id] === 'like' ? ui.likeSent : ui.like}
-                    aria-label={feedbackByWord[word.id] === 'like' ? ui.likeSent : ui.like}
-                  >
-                    <Heart className="feedback-heart" aria-hidden="true" fill="currentColor" />
-                  </button>
+                  {/* Hearts can only land on an account, so the button appears only when
+                      the sender was signed in. The server enforces the same rule. */}
+                  {word.likeAvailable && (
+                    <button
+                      className={feedbackByWord[word.id] === 'like' ? 'feedback-button selected' : 'feedback-button'}
+                      type="button"
+                      disabled={inactive || !connected || Boolean(feedbackByWord[word.id])}
+                      onClick={() => sendFeedback(word.id, 'like')}
+                      title={feedbackByWord[word.id] === 'like' ? ui.likeSent : ui.like}
+                      aria-label={feedbackByWord[word.id] === 'like' ? ui.likeSent : ui.like}
+                    >
+                      <Heart className="feedback-heart" aria-hidden="true" fill="currentColor" />
+                    </button>
+                  )}
                   <button
                     className={feedbackByWord[word.id] === 'ban' ? 'feedback-button selected danger' : 'feedback-button danger'}
                     type="button"

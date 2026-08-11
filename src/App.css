@@ -789,6 +789,47 @@ textarea:focus-visible {
   font-size: 0;
 }
 
+.login-icon {
+  color: #bfe3c4;
+  font-size: 0;
+}
+
+.login-panel {
+  gap: 16px;
+}
+
+.login-copy {
+  margin: 0;
+  color: #c6c6bf;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+/* An anchor styled as the dialog's primary action, because sign-in is a navigation. */
+.login-google {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.login-delete {
+  justify-self: end;
+  min-height: 38px;
+  border: 1px solid #6a3b37;
+  border-radius: 6px;
+  padding: 0 14px;
+  color: #ffb0a0;
+  background: transparent;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.login-delete:hover:not(:disabled) {
+  border-color: #a44c45;
+  background: #3a201e;
+}
+
 .support-panel {
   gap: 18px;
 }

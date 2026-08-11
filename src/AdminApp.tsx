@@ -8,16 +8,22 @@ type DailyMetric = {
   supportJpy: number
 }
 
-type SenderStateRow = {
-  senderKey: string
-  ipAddress: string
+type AccountStateRow = {
+  accountId: string
   likes: number
+  createdAt: number
+  lastSeenAt: number
+}
+
+type BanStateRow = {
+  subjectType: string
+  subjectId: string
+  reportCount: number
   banLevel: number
   bannedUntil: number
   lastBanAt: number
-  lastReportSentAt: number
-  reportCount: number
   lastReportReceivedAt: number
+  lastReportSentAt: number
 }
 
 type CreatorComment = {
@@ -47,7 +53,8 @@ type AdminStats = {
   activeBans: number
   connections: number
   dailyMetrics: DailyMetric[]
-  senderStates: SenderStateRow[]
+  accountStates: AccountStateRow[]
+  banStates: BanStateRow[]
   feedbackWaiting: number
   likesTotal: number
   maintenanceMode: boolean
@@ -62,7 +69,7 @@ type AdminStats = {
 
 type StatCard = {
   label: string
-  value: Exclude<keyof AdminStats, 'activeByCountry' | 'dailyMetrics' | 'senderStates' | 'maintenanceMode' | 'updatedAt'>
+  value: Exclude<keyof AdminStats, 'activeByCountry' | 'dailyMetrics' | 'accountStates' | 'banStates' | 'maintenanceMode' | 'updatedAt'>
 }
 
 const CARDS: StatCard[] = [
@@ -218,7 +225,7 @@ function DailyChart({
 
 function App() {
   const [stats, setStats] = useState<AdminStats | null>(null)
-  const [tab, setTab] = useState<'overview' | 'sender-state' | 'comments' | 'payment-comments'>('overview')
+  const [tab, setTab] = useState<'overview' | 'accounts' | 'bans' | 'comments' | 'payment-comments'>('overview')
   const [comments, setComments] = useState<DisplayComment[]>([])
   const [commentsLoaded, setCommentsLoaded] = useState(false)
   const [paymentComments, setPaymentComments] = useState<DisplayPaymentComment[]>([])
@@ -349,11 +356,18 @@ function App() {
             {'\u57fa\u672c\u60c5\u5831'}
           </button>
           <button
-            className={tab === 'sender-state' ? 'admin-tab selected' : 'admin-tab'}
+            className={tab === 'accounts' ? 'admin-tab selected' : 'admin-tab'}
             type="button"
-            onClick={() => setTab('sender-state')}
+            onClick={() => setTab('accounts')}
           >
-            {'\u9001\u4fe1\u8005\u30c7\u30fc\u30bf (sender_state)'}
+            {'\u30a2\u30ab\u30a6\u30f3\u30c8'}
+          </button>
+          <button
+            className={tab === 'bans' ? 'admin-tab selected' : 'admin-tab'}
+            type="button"
+            onClick={() => setTab('bans')}
+          >
+            {'\u7981\u6b62\u30fb\u901a\u5831'}
           </button>
           <button
             className={tab === 'comments' ? 'admin-tab selected' : 'admin-tab'}
@@ -372,33 +386,56 @@ function App() {
         </nav>
         {error ? (
           <p className="admin-error">{error}</p>
-        ) : tab === 'sender-state' ? (
-          <section className="admin-comments" aria-label="\u9001\u4fe1\u8005\u30c7\u30fc\u30bf\u4e00\u89a7">
+        ) : tab === 'accounts' ? (
+          <section className="admin-comments" aria-label="アカウント一覧">
             <div className="admin-countries-heading">
-              <p>{'\u767b\u9332\u9001\u4fe1\u8005\u4e00\u89a7 (`sender_state` \u8868)'}</p>
-              <strong>{stats?.senderStates ? stats.senderStates.length + '\u4ef6' : '-'}</strong>
+              <p>{'アカウント（ログイン済みのみ）'}</p>
+              <strong>{stats?.accountStates ? stats.accountStates.length + '件' : '-'}</strong>
             </div>
-            {stats?.senderStates.length ? (
+            {stats?.accountStates.length ? (
               <ul className="admin-sender-list">
-                {stats.senderStates.map((state) => {
-                  const isBanned = state.bannedUntil > Date.now()
+                {stats.accountStates.map((account) => (
+                  <li className="admin-sender-item" key={account.accountId}>
+                    <span className="admin-sender-field key" title={account.accountId}>
+                      ID: {account.accountId}
+                    </span>
+                    <span className="admin-sender-field likes">❤️ {account.likes}</span>
+                    <span className="admin-sender-field status">
+                      登録: {new Date(account.createdAt).toLocaleDateString('ja-JP')}
+                    </span>
+                    <span className="admin-sender-field report-sent">
+                      最終: {account.lastSeenAt ? new Date(account.lastSeenAt).toLocaleDateString('ja-JP') : '-'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="admin-comments-empty">{'ログインした利用者はまだいません。'}</p>
+            )}
+          </section>
+        ) : tab === 'bans' ? (
+          <section className="admin-comments" aria-label="禁止・通報一覧">
+            <div className="admin-countries-heading">
+              <p>{'禁止・通報（回線・アカウント）'}</p>
+              <strong>{stats?.banStates ? stats.banStates.length + '件' : '-'}</strong>
+            </div>
+            {stats?.banStates.length ? (
+              <ul className="admin-sender-list">
+                {stats.banStates.map((ban) => {
+                  const isBanned = ban.bannedUntil > Date.now()
                   return (
-                    <li className="admin-sender-item" key={state.senderKey}>
-                      <span className="admin-sender-field key" title={state.senderKey}>
-                        キー: {state.senderKey}
+                    <li className="admin-sender-item" key={ban.subjectType + ':' + ban.subjectId}>
+                      <span className="admin-sender-field ip" title={ban.subjectId}>
+                        {ban.subjectType === 'account' ? 'アカウント' : '回線'}: {ban.subjectId}
                       </span>
-                      <span className="admin-sender-field ip" title={state.ipAddress || '未記録'}>
-                        IP: {state.ipAddress || '未記録'}
-                      </span>
-                      <span className="admin-sender-field likes">❤️ {state.likes}</span>
-                      <span className="admin-sender-field report">⚠️ {state.reportCount}/5</span>
-                      <span className="admin-sender-field ban">BAN: Lv.{state.banLevel}</span>
+                      <span className="admin-sender-field report">⚠️ {ban.reportCount}/5</span>
+                      <span className="admin-sender-field ban">BAN: Lv.{ban.banLevel}</span>
                       <span className="admin-sender-field status">
-                        {isBanned ? `制限中 (${new Date(state.bannedUntil).toLocaleDateString('ja-JP')}まで)` : '正常'}
+                        {isBanned ? `制限中 (${new Date(ban.bannedUntil).toLocaleDateString('ja-JP')}まで)` : '正常'}
                       </span>
-                      {state.lastReportSentAt ? (
+                      {ban.lastReportSentAt ? (
                         <span className="admin-sender-field report-sent">
-                          最終通報: {new Date(state.lastReportSentAt).toLocaleTimeString('ja-JP')}
+                          最終通報: {new Date(ban.lastReportSentAt).toLocaleTimeString('ja-JP')}
                         </span>
                       ) : null}
                     </li>
@@ -406,7 +443,7 @@ function App() {
                 })}
               </ul>
             ) : (
-              <p className="admin-comments-empty">{'\u767b\u9332\u9001\u4fe1\u8005\u30c7\u30fc\u30bf\u306f\u307e\u3060\u3042\u308a\u307e\u305b\u3093\u3002'}</p>
+              <p className="admin-comments-empty">{'禁止・通報はまだありません。'}</p>
             )}
           </section>
         ) : tab === 'comments' ? (

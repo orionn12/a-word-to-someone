@@ -42,7 +42,40 @@ npx wrangler secret put IP_HASH_SECRET
 npm run cf:deploy
 ```
 
-`IP_HASH_SECRET` を本番環境で未設定のまま公開しないでください。設定後、Cloudflare Dashboard の **Workers & Pages** から `a-word-to-someone` を開き、Custom Domain に `a-word-to-someone.studio-orionn.com` を追加します。
+`IP_HASH_SECRET` を本番環境で未設定のまま公開しないでください。
+
+### Googleログイン
+
+ハートを受け取るにはログインが必要です。ログインしていない利用者も、送信・受信・ハートの送信・禁止設定はこれまでどおり使えます。
+
+Google Cloud Console 側の設定:
+
+1. OAuth同意画面を **External** で作成し、承認済みドメインに `studio-orionn.com`、プライバシーポリシーURLに `https://a-word-to-someone.studio-orionn.com/privacy` を設定します。
+2. **スコープは `openid` だけ**を選びます。Consoleが既定で選択する `userinfo.email` と `userinfo.profile` は必ず外してください。外し忘れると氏名とメールアドレスが届いてしまい、「取得しない」という説明と食い違います。
+3. 公開状態を **本番（In production）** に切り替えます。`openid` のみなので審査は不要です。
+4. OAuthクライアント（種別: ウェブアプリケーション）を作り、リダイレクトURIに `https://a-word-to-someone.studio-orionn.com/auth/google/callback` を完全一致で登録します。
+
+Cloudflare側の設定:
+
+```bash
+npx wrangler secret put GOOGLE_CLIENT_SECRET
+npx wrangler secret put OAUTH_STATE_SECRET
+```
+
+`GOOGLE_CLIENT_ID` は公開値なので `wrangler.jsonc` の `vars` に記載します。3つが揃うまで `/auth/*` は503を返し、ログインボタンは機能しません。`OAUTH_STATE_SECRET` は更新しても、影響は進行中のログイン（10分以内）だけです。
+
+### データの持ち方
+
+| テーブル | 内容 | キー |
+|---|---|---|
+| `accounts` | **ログインした利用者のみ。ハートはここだけで数えます** | Googleの`sub`（`google:...`） |
+| `account_sessions` | ログイン状態の維持 | Cookie値のハッシュ |
+| `bans` | 通報数・禁止レベル・禁止期限 | 回線(`ip`)またはアカウント(`account`) |
+| `deliveries` | 誰にどの言葉を届けたかの控え（24時間） | 言葉ID + 受信者 |
+
+識別子はハッシュ化せず、そのまま保存します（IPv6は/64プレフィックスに丸めた値）。以前は秘密鍵でHMAC化していましたが、同じ表にIPを平文で持っていたため実質的な保護になっておらず、鍵を失うと全アカウントが復旧不能になる危険だけが残るため廃止しました。
+
+プライバシーポリシーのページ (`public/privacy.html`) は `npm run build` 時に `src/App.tsx` の本文から自動生成されます。手で編集しても上書きされます。設定後、Cloudflare Dashboard の **Workers & Pages** から `a-word-to-someone` を開き、Custom Domain に `a-word-to-someone.studio-orionn.com` を追加します。
 
 動作確認URL:
 

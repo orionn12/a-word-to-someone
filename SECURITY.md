@@ -2,7 +2,7 @@
 
 ## Application controls
 
-- The public application does not provide user accounts, user passwords, file uploads, or card-data entry fields.
+- The public application does not provide user passwords, file uploads, or card-data entry fields. Optional sign-in exists solely so a sender can receive hearts: it uses Google with the `openid` scope only, so no name, email address, or profile picture is requested. Only the opaque Google subject identifier is stored, which is scoped to this application and cannot be used to look a person up elsewhere.
 - Payments must use Stripe-hosted Payment Links or Stripe Invoicing. Card details must never be sent to A Word to Someone.
 - The admin hostname is protected by Cloudflare Access. The Worker additionally verifies the Cloudflare Access JWT before serving admin assets or APIs.
 - Public comment requests require same-origin JSON requests and are limited to 4 KiB. WebSocket messages are limited to 2 KiB and require a same-origin WebSocket upgrade.
@@ -24,4 +24,6 @@ Before accepting real payments, the operator must complete and keep these contro
 
 ## Incident response
 
-If an admin device, Cloudflare Access account, Stripe account, or deployment credential may be compromised, immediately disable public access with the admin maintenance switch, revoke affected Cloudflare/Stripe credentials, review Cloudflare and Stripe logs, rotate `IP_HASH_SECRET`, and deploy only after the cause is understood.
+If an admin device, Cloudflare Access account, Stripe account, or deployment credential may be compromised, immediately disable public access with the admin maintenance switch, revoke affected Cloudflare/Stripe credentials, review Cloudflare and Stripe logs, rotate `GOOGLE_CLIENT_SECRET` and `OAUTH_STATE_SECRET`, and deploy only after the cause is understood. Both are safe to rotate: the first forces a new Google client secret, and the second only interrupts sign-ins already in flight.
+
+Sessions can be ended without rotating anything: deleting rows from `account_sessions` signs those browsers out immediately, and the open sockets holding them are downgraded to anonymous in the same operation.

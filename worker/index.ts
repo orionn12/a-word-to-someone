@@ -4,10 +4,29 @@ interface Env {
   ADMIN_ACCESS_AUD?: string
   ADMIN_ACCESS_TEAM_DOMAIN?: string
   ASSETS: Fetcher
-  IP_HASH_SECRET?: string
+  GOOGLE_CLIENT_ID?: string
+  GOOGLE_CLIENT_SECRET?: string
+  OAUTH_STATE_SECRET?: string
   ROOM: DurableObjectNamespace<AWordToSomeoneRoom>
   STRIPE_SUPPORT_PAYMENT_LINK_ID?: string
   STRIPE_WEBHOOK_SECRET?: string
+}
+
+type GoogleIdTokenPayload = {
+  aud?: unknown
+  azp?: unknown
+  exp?: unknown
+  iat?: unknown
+  iss?: unknown
+  nonce?: unknown
+  sub?: unknown
+}
+
+type OAuthStateBlob = {
+  state: string
+  nonce: string
+  verifier: string
+  exp: number
 }
 
 type ClientState = {
@@ -15,8 +34,12 @@ type ClientState = {
   country: string
   active: boolean
   lastReceivedAt: number
-  visitorKey: string
+  // The identity of the line: an IPv4 address, or an IPv6 network prefix.
   ip: string
+  // Sockets accepted before this field existed keep their old attachment shape across a
+  // deploy, so every read must tolerate undefined rather than assume null.
+  accountId?: string | null
+  sessionId?: string | null
 }
 
 type MessageRow = {
@@ -24,20 +47,34 @@ type MessageRow = {
   text: string
   country: string
   created_at: number
-  sender_key: string
+  sender_ip: string
+  sender_account_id: string
   target_deliveries: number
   delivery_count: number
 }
 
-type SenderStateRow = {
-  ip_address: string
+type DeliveryRow = {
+  sender_ip: string
+  sender_account_id: string
+  feedback_action: string | null
+}
+
+type AccountRow = {
   likes: number
+}
+
+type BanRow = {
+  report_count: number
   ban_level: number
   banned_until: number
   last_ban_at: number
-  last_report_sent_at: number
-  report_count: number
   last_report_received_at: number
+  last_report_sent_at: number
+}
+
+type SessionRow = {
+  account_id: string
+  hard_expires_at: number
 }
 
 type CommentRow = {
@@ -72,16 +109,23 @@ type AdminStats = {
   activeBans: number
   connections: number
   dailyMetrics: Array<{ day: string; connections: number; messages: number; supportJpy: number }>
-  senderStates: Array<{
-    senderKey: string
-    ipAddress: string
+  // Signed-in visitors only. Hearts are counted nowhere else.
+  accountStates: Array<{
+    accountId: string
     likes: number
+    createdAt: number
+    lastSeenAt: number
+  }>
+  // Reports and bans, per line ('ip') or per account ('account').
+  banStates: Array<{
+    subjectType: string
+    subjectId: string
+    reportCount: number
     banLevel: number
     bannedUntil: number
     lastBanAt: number
-    lastReportSentAt: number
-    reportCount: number
     lastReportReceivedAt: number
+    lastReportSentAt: number
   }>
   feedbackWaiting: number
   likesTotal: number
@@ -114,6 +158,9 @@ const MAINTENANCE_CACHE_MS = 5000
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000
 let accessKeyCache: { keys: AccessKey[]; fetchedAt: number } | null = null
 let maintenanceCache: { active: boolean; checkedAt: number } | null = null
+let googleKeyCache: { keys: AccessKey[]; fetchedAt: number } | null = null
+let googleKeyRefetchedAt = 0
+const GOOGLE_KEY_REFETCH_MS = 5 * 60 * 1000
 function maintenancePage(request: Request) {
   const acceptsJapanese = /^ja(?:[-,;]|$)/.test(request.headers.get('accept-language')?.trim().toLowerCase() || '')
   const language = acceptsJapanese ? 'ja' : 'en'
@@ -127,7 +174,8 @@ function maintenancePage(request: Request) {
 type IncomingPayload =
   | { type: 'presence'; active: boolean }
   | { type: 'post'; text?: unknown; country?: unknown }
-  | { type: 'feedback'; action?: unknown; wordId?: unknown; targetSenderKey?: unknown }
+  // No target is accepted from the client: the server resolves it from the delivery receipt.
+  | { type: 'feedback'; action?: unknown; wordId?: unknown }
 
 type AttachedWebSocket = WebSocket & {
   serializeAttachment: (attachment: ClientState) => void
@@ -152,6 +200,19 @@ const COMMENT_RETENTION_MS = 180 * 24 * 60 * 60 * 1000
 const PAYMENT_COMMENT_RETENTION_MS = 180 * 24 * 60 * 60 * 1000
 const MESSAGE_RETENTION_MS = 24 * 60 * 60 * 1000
 const CLEANUP_ALARM_MS = 24 * 60 * 60 * 1000
+// How long a received word can still be reacted to, and therefore how long its delivery
+// receipt is kept.
+const FEEDBACK_WINDOW_MS = 24 * 60 * 60 * 1000
+const MAX_LIKES_PER_RECIPIENT_PER_DAY = 60
+// Bumping this drops and recreates the identity tables once, on the next start.
+const IDENTITY_SCHEMA_VERSION = 2
+// Browsers cap cookies at 400 days, so that is the ceiling for "stay signed in".
+const SESSION_ABSOLUTE_MS = 400 * 24 * 60 * 60 * 1000
+const SESSION_IDLE_MS = 90 * 24 * 60 * 60 * 1000
+const MAX_SESSIONS_PER_ACCOUNT = 10
+const SESSION_COOKIE = '__Host-aw_session'
+const OAUTH_COOKIE = '__Host-aw_oauth'
+const OAUTH_TTL_MS = 10 * 60 * 1000
 const MAX_REPLY_EMAIL_LENGTH = 254
 const MAX_STRIPE_WEBHOOK_BODY_BYTES = 256 * 1024
 const STRIPE_SIGNATURE_TOLERANCE_MS = 5 * 60 * 1000
@@ -255,6 +316,39 @@ function ipFromRequest(request: Request) {
     request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
     'local-development'
   )
+}
+
+function expandIpv6(address: string) {
+  const halves = address.split('::')
+  if (halves.length > 2) return null
+
+  const head = halves[0] ? halves[0].split(':') : []
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(':') : []
+  // Anything that is not a plain hex group means this is not an address we can shorten
+  // safely, and merging two unrelated visitors would be worse than keeping them apart.
+  if (![...head, ...tail].every((group) => /^[0-9a-f]{1,4}$/.test(group))) return null
+  if (halves.length === 1) return head.length === 8 ? head : null
+
+  const missing = 8 - head.length - tail.length
+  if (missing < 1) return null
+  return [...head, ...Array<string>(missing).fill('0'), ...tail]
+}
+
+// Windows, iOS and Android all rotate the lower half of an IPv6 address for privacy, by
+// default about once a day. Only the network prefix stays with the connection, so hashing
+// the whole address would hand the same visitor a new identity every day and drop their
+// likes and their ban with it. IPv4 already gives one address per line.
+function visitorAddress(ip: string) {
+  const address = ip.trim().toLowerCase()
+  if (!address.includes(':')) return address
+
+  const mapped = address.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/)
+  if (mapped) return mapped[1]
+
+  const groups = expandIpv6(address)
+  if (!groups) return address
+  // Leading zeros are optional in IPv6 text, so the same prefix must not produce two keys.
+  return `${groups.slice(0, 4).map((group) => group.replace(/^0+(?=.)/, '')).join(':')}::/64`
 }
 
 function isSameOriginRequest(request: Request, url: URL) {
@@ -411,6 +505,139 @@ function decodeJwtPart<T>(value: string) {
   return JSON.parse(new TextDecoder().decode(decodeBase64Url(value))) as T
 }
 
+function encodeBase64Url(bytes: Uint8Array) {
+  let binary = ''
+  for (const byte of bytes) binary += String.fromCharCode(byte)
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+function randomToken(byteLength = 32) {
+  return encodeBase64Url(crypto.getRandomValues(new Uint8Array(byteLength)))
+}
+
+function toHex(buffer: ArrayBuffer) {
+  return Array.from(new Uint8Array(buffer), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+async function hmacHex(secret: string, value: string) {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  )
+  return toHex(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(value)))
+}
+
+async function sha256Hex(value: string) {
+  return toHex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)))
+}
+
+// Cookies are parsed by hand because the runtime has no cookie API. A name that appears
+// twice with different values is treated as absent: "first wins" versus "last wins" differs
+// between implementations, and guessing wrong is an authentication bug.
+function readCookie(request: Request, name: string) {
+  const header = request.headers.get('cookie')
+  if (!header) return null
+
+  const found: string[] = []
+  for (const part of header.split(';')) {
+    const separator = part.indexOf('=')
+    if (separator < 0) continue
+    if (part.slice(0, separator).trim() !== name) continue
+    found.push(part.slice(separator + 1).trim())
+  }
+  if (found.length !== 1) return found.length > 1 && new Set(found).size === 1 ? found[0] : null
+  return found[0]
+}
+
+function cookieHeader(name: string, value: string, maxAgeSeconds: number) {
+  return `${name}=${value}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAgeSeconds}`
+}
+
+function clearCookieHeader(name: string) {
+  return `${name}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`
+}
+
+// The OAuth handshake values live in a signed cookie rather than a table, so a login never
+// touches the single Durable Object. Signing is enough: the contents are the visitor's own
+// ephemeral secrets, so there is nothing to hide from them.
+async function signOAuthState(secret: string, blob: OAuthStateBlob) {
+  const encoded = encodeBase64Url(new TextEncoder().encode(JSON.stringify(blob)))
+  return `${encoded}.${await hmacHex(secret, encoded)}`
+}
+
+async function readOAuthState(secret: string, cookieValue: string | null) {
+  if (!cookieValue) return null
+  const separator = cookieValue.lastIndexOf('.')
+  if (separator < 1) return null
+
+  const encoded = cookieValue.slice(0, separator)
+  const signature = cookieValue.slice(separator + 1)
+  if (!constantTimeEqual(signature, await hmacHex(secret, encoded))) return null
+
+  try {
+    const blob = JSON.parse(new TextDecoder().decode(decodeBase64Url(encoded))) as OAuthStateBlob
+    if (typeof blob?.state !== 'string' || typeof blob.nonce !== 'string' || typeof blob.verifier !== 'string') return null
+    if (typeof blob.exp !== 'number' || blob.exp <= Date.now()) return null
+    return blob
+  } catch {
+    return null
+  }
+}
+
+// Deliberately separate from getAccessKeys: that cache is not keyed by issuer, so sharing it
+// would let a Cloudflare Access key satisfy a Google token or the reverse.
+async function getGoogleKey(kid: string) {
+  const fresh = googleKeyCache && Date.now() - googleKeyCache.fetchedAt < ACCESS_KEY_CACHE_MS
+  if (fresh) {
+    const cached = googleKeyCache?.keys.find((key) => key.kid === kid)
+    if (cached) return cached
+    // Google rotates signing keys, so a miss must be able to refetch before the cache
+    // expires. Rate limited so unknown kids cannot be used to hammer Google through us.
+    if (Date.now() - googleKeyRefetchedAt < GOOGLE_KEY_REFETCH_MS) return null
+  }
+
+  googleKeyRefetchedAt = Date.now()
+  const response = await fetch('https://www.googleapis.com/oauth2/v3/certs')
+  if (!response.ok) throw new Error('Could not load Google signing keys')
+  const body = (await response.json()) as { keys?: AccessKey[] }
+  googleKeyCache = { keys: body.keys ?? [], fetchedAt: Date.now() }
+  return googleKeyCache.keys.find((key) => key.kid === kid) ?? null
+}
+
+async function verifyGoogleIdToken(idToken: string, clientId: string, expectedNonce: string) {
+  const [encodedHeader, encodedPayload, encodedSignature, ...rest] = idToken.split('.')
+  if (!encodedHeader || !encodedPayload || !encodedSignature || rest.length) return null
+
+  const header = decodeJwtPart<AccessJwtHeader>(encodedHeader)
+  const payload = decodeJwtPart<GoogleIdTokenPayload>(encodedPayload)
+  if (header.alg !== 'RS256' || !header.kid) return null
+
+  const jwk = await getGoogleKey(header.kid)
+  if (!jwk) return null
+
+  const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify'])
+  const verified = await crypto.subtle.verify(
+    'RSASSA-PKCS1-v1_5',
+    key,
+    decodeBase64Url(encodedSignature),
+    new TextEncoder().encode(`${encodedHeader}.${encodedPayload}`),
+  )
+  if (!verified) return null
+
+  if (payload.iss !== 'https://accounts.google.com' && payload.iss !== 'accounts.google.com') return null
+  if (payload.aud !== clientId) return null
+  if (typeof payload.azp === 'string' && payload.azp !== clientId) return null
+  if (typeof payload.exp !== 'number' || payload.exp * 1000 <= Date.now()) return null
+  if (typeof payload.iat !== 'number' || payload.iat * 1000 > Date.now() + 300_000) return null
+  if (typeof payload.nonce !== 'string' || !constantTimeEqual(payload.nonce, expectedNonce)) return null
+  if (typeof payload.sub !== 'string' || !payload.sub || payload.sub.length > 255) return null
+
+  return payload.sub
+}
+
 async function getAccessKeys(teamDomain: string) {
   if (accessKeyCache && Date.now() - accessKeyCache.fetchedAt < ACCESS_KEY_CACHE_MS) {
     return accessKeyCache.keys
@@ -422,6 +649,168 @@ async function getAccessKeys(teamDomain: string) {
   const keys = body.keys ?? []
   accessKeyCache = { keys, fetchedAt: Date.now() }
   return keys
+}
+
+// Every /auth response sets cookies, and building them through securedResponse risks the
+// two Set-Cookie headers being folded into one. They are assembled directly instead.
+function authResponse(status: number, cookies: string[], location?: string) {
+  const headers = securityHeaders()
+  headers.set('cache-control', 'no-store')
+  if (location) headers.set('location', location)
+  for (const cookie of cookies) headers.append('set-cookie', cookie)
+  return new Response(null, { status, headers })
+}
+
+function authRedirect(cookies: string[], target: string) {
+  return authResponse(302, cookies, target)
+}
+
+function isAuthConfigured(env: Env) {
+  return Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.OAUTH_STATE_SECRET)
+}
+
+async function handleAuthRoute(request: Request, url: URL, env: Env): Promise<Response> {
+  if (!isAuthConfigured(env)) {
+    return securedJson({ ok: false, error: 'Sign-in is not configured' }, { status: 503 })
+  }
+  // Hard-coded rather than derived from the request: a Host-controlled origin must never
+  // become an input to the OAuth flow, and Google matches the redirect URI exactly.
+  const redirectUri = `https://${PUBLIC_HOST}/auth/google/callback`
+  const homeUrl = `https://${PUBLIC_HOST}/`
+
+  if (url.pathname === '/auth/google/start') {
+    if (request.method !== 'GET') return securedText('Method not allowed', { status: 405 })
+
+    const blob: OAuthStateBlob = {
+      state: randomToken(),
+      nonce: randomToken(),
+      verifier: randomToken(),
+      exp: Date.now() + OAUTH_TTL_MS,
+    }
+    const challenge = encodeBase64Url(
+      new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(blob.verifier))),
+    )
+    const authorize = new URL('https://accounts.google.com/o/oauth2/v2/auth')
+    authorize.searchParams.set('client_id', env.GOOGLE_CLIENT_ID as string)
+    authorize.searchParams.set('redirect_uri', redirectUri)
+    authorize.searchParams.set('response_type', 'code')
+    // openid alone yields the subject id and nothing else: no email, name or picture.
+    authorize.searchParams.set('scope', 'openid')
+    authorize.searchParams.set('state', blob.state)
+    authorize.searchParams.set('nonce', blob.nonce)
+    authorize.searchParams.set('code_challenge', challenge)
+    authorize.searchParams.set('code_challenge_method', 'S256')
+    authorize.searchParams.set('prompt', 'select_account')
+
+    const cookie = cookieHeader(
+      OAUTH_COOKIE,
+      await signOAuthState(env.OAUTH_STATE_SECRET as string, blob),
+      Math.floor(OAUTH_TTL_MS / 1000),
+    )
+    return authRedirect([cookie], authorize.toString())
+  }
+
+  if (url.pathname === '/auth/google/callback') {
+    if (request.method !== 'GET') return securedText('Method not allowed', { status: 405 })
+    const clearOAuth = clearCookieHeader(OAUTH_COOKIE)
+
+    if (url.searchParams.get('error')) {
+      return authRedirect([clearOAuth], `${homeUrl}?login=denied`)
+    }
+
+    const blob = await readOAuthState(env.OAUTH_STATE_SECRET as string, readCookie(request, OAUTH_COOKIE))
+    const state = url.searchParams.get('state') ?? ''
+    if (!blob || !constantTimeEqual(state, blob.state)) {
+      return authRedirect([clearOAuth], `${homeUrl}?login=failed`)
+    }
+
+    const code = url.searchParams.get('code') ?? ''
+    if (!code || code.length > 2048) {
+      return authRedirect([clearOAuth], `${homeUrl}?login=failed`)
+    }
+
+    let idToken = ''
+    try {
+      const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          grant_type: 'authorization_code',
+          code,
+          client_id: env.GOOGLE_CLIENT_ID as string,
+          client_secret: env.GOOGLE_CLIENT_SECRET as string,
+          redirect_uri: redirectUri,
+          code_verifier: blob.verifier,
+        }),
+        signal: AbortSignal.timeout(8000),
+      })
+      if (!tokenResponse.ok) {
+        // A double-submitted callback fails here because Google burns the code on first
+        // use. If the visitor already holds a session, that is what happened.
+        if (readCookie(request, SESSION_COOKIE)) return authRedirect([clearOAuth], homeUrl)
+        return authRedirect([clearOAuth], `${homeUrl}?login=failed`)
+      }
+      const tokenBody = (await tokenResponse.json()) as { id_token?: unknown }
+      // The access token is deliberately discarded and never stored: with scope=openid
+      // there is nothing it could usefully fetch.
+      idToken = typeof tokenBody.id_token === 'string' ? tokenBody.id_token : ''
+    } catch {
+      return authRedirect([clearOAuth], `${homeUrl}?login=failed`)
+    }
+
+    if (!idToken) return authRedirect([clearOAuth], `${homeUrl}?login=failed`)
+
+    let subject: string | null = null
+    try {
+      subject = await verifyGoogleIdToken(idToken, env.GOOGLE_CLIENT_ID as string, blob.nonce)
+    } catch {
+      subject = null
+    }
+    if (!subject) return authRedirect([clearOAuth], `${homeUrl}?login=failed`)
+
+    // Google's subject id is stored as-is. It is opaque and scoped to this application, so
+    // it cannot be used to look the person up anywhere else, and keeping it unhashed means
+    // there is no secret whose loss would orphan every account.
+    const accountId = `google:${subject}`
+    const sessionSecret = randomToken()
+    const sessionId = await sha256Hex(sessionSecret)
+
+    const id = env.ROOM.idFromName('global')
+    const created = await env.ROOM.get(id).fetch(
+      new Request('https://a-word-to-someone.internal/auth/session', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ accountId, sessionId }),
+      }),
+    )
+    if (!created.ok) return authRedirect([clearOAuth], `${homeUrl}?login=failed`)
+
+    return authRedirect(
+      [clearOAuth, cookieHeader(SESSION_COOKIE, sessionSecret, Math.floor(SESSION_ABSOLUTE_MS / 1000))],
+      homeUrl,
+    )
+  }
+
+  if (url.pathname === '/auth/logout' || url.pathname === '/auth/account/delete') {
+    if (request.method !== 'POST') return securedText('Method not allowed', { status: 405 })
+    if (!isSameOriginRequest(request, url)) return securedText('Invalid request', { status: 400 })
+
+    const sessionSecret = readCookie(request, SESSION_COOKIE)
+    const clearSession = clearCookieHeader(SESSION_COOKIE)
+    if (!sessionSecret) return authResponse(204, [clearSession])
+
+    const id = env.ROOM.idFromName('global')
+    await env.ROOM.get(id).fetch(
+      new Request(`https://a-word-to-someone.internal${url.pathname}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sessionId: await sha256Hex(sessionSecret) }),
+      }),
+    )
+    return authResponse(204, [clearSession])
+  }
+
+  return securedText('Not found', { status: 404 })
 }
 
 async function hasAdminAccess(request: Request, env: Env) {
@@ -634,13 +1023,13 @@ export default {
       })
     }
 
+    if (url.pathname.startsWith('/auth/')) {
+      return handleAuthRoute(request, url, env)
+    }
+
     if (url.pathname === '/ws') {
-      if (!env.IP_HASH_SECRET) {
-        return securedJson(
-          { ok: false, error: 'IP_HASH_SECRET is not configured' },
-          { status: 503 },
-        )
-      }
+      // This request is forwarded to the room untouched, so the room reads the session
+      // cookie itself. Never inject an identity header here: a client could send it too.
       if (!isWebSocketUpgrade(request) || !isSameOriginRequest(request, url)) {
         return securedText('WebSocket origin is not allowed', { status: 403 })
       }
@@ -650,13 +1039,21 @@ export default {
 
     if (url.pathname === '/health') {
       if (request.method !== 'GET') return securedText('Method not allowed', { status: 405 })
-      if (!env.IP_HASH_SECRET) return securedJson({ ok: false, error: 'IP_HASH_SECRET is not configured' }, { status: 503 })
       const id = env.ROOM.idFromName('global')
       return securedResponse(await env.ROOM.get(id).fetch(request))
     }
 
     if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) {
       return securedText('Not found', { status: 404 })
+    }
+
+    // Google's OAuth consent screen needs the policy at a stable URL that does not depend on
+    // JavaScript. The page is generated at build time from the in-app policy text.
+    if (url.pathname === '/privacy') {
+      if (request.method !== 'GET' && request.method !== 'HEAD') return securedText('Method not allowed', { status: 405 })
+      const assetUrl = new URL(request.url)
+      assetUrl.pathname = '/privacy.html'
+      return securedResponse(await env.ASSETS.fetch(new Request(assetUrl, request)))
     }
 
     if (url.pathname === '/robots.txt') {
@@ -678,10 +1075,10 @@ export default {
   },
 }
 
-export class AWordToSomeoneRoom extends DurableObject {
+export class AWordToSomeoneRoom extends DurableObject<Env> {
   private clients = new Map<WebSocket, ClientState>()
 
-  constructor(ctx: DurableObjectState, private env: Env) {
+  constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
     this.createTables()
     ctx.waitUntil(this.scheduleCleanup())
@@ -714,6 +1111,31 @@ export class AWordToSomeoneRoom extends DurableObject {
       this.setMaintenanceMode(body.active)
       if (body.active) this.disconnectForMaintenance()
       return Response.json({ active: body.active })
+    }
+
+    // Placed before the maintenance gate so signing out always works.
+    if (url.pathname === '/auth/session' || url.pathname === '/auth/logout' || url.pathname === '/auth/account/delete') {
+      if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 })
+      // Parsed first so that the SQL below runs as one uninterrupted block: this object is
+      // shared by every visitor, and an await between statements lets others interleave.
+      const body = (await request.json().catch(() => null)) as { accountId?: unknown; sessionId?: unknown } | null
+      const sessionId = typeof body?.sessionId === 'string' ? body.sessionId : ''
+      if (!sessionId) return new Response('Invalid session', { status: 400 })
+
+      if (url.pathname === '/auth/session') {
+        const accountId = typeof body?.accountId === 'string' ? body.accountId : ''
+        if (!accountId) return new Response('Invalid session', { status: 400 })
+        this.createSession(accountId, sessionId, Date.now())
+        return Response.json({ ok: true })
+      }
+
+      if (url.pathname === '/auth/logout') {
+        this.endSession(sessionId, false)
+        return Response.json({ ok: true })
+      }
+
+      this.endSession(sessionId, true)
+      return Response.json({ ok: true })
     }
 
     if (url.pathname === '/admin/comments') {
@@ -766,22 +1188,22 @@ export class AWordToSomeoneRoom extends DurableObject {
       return new Response('Expected WebSocket upgrade', { status: 426 })
     }
 
-    const ip = ipFromRequest(request)
-    const visitorKey = await this.visitorKey(ip)
+    const pair = new WebSocketPair()
+    const [client, server] = Object.values(pair) as [WebSocket, AttachedWebSocket]
+
+    // IPv6 is reduced to its network prefix, because the rest of the address is rotated for
+    // privacy roughly once a day and would otherwise make one visitor look like many.
+    const ip = visitorAddress(ipFromRequest(request))
+    const session = await this.resolveSession(request, Date.now())
     const clientState: ClientState = {
       id: createId(),
       country: countryFromRequest(request),
       active: true,
       lastReceivedAt: 0,
-      visitorKey,
       ip,
+      accountId: session?.accountId ?? null,
+      sessionId: session?.sessionId ?? null,
     }
-
-    this.ctx.storage.sql.exec(
-      'INSERT INTO sender_state (sender_key, ip_address) VALUES (?, ?) ON CONFLICT(sender_key) DO UPDATE SET ip_address = excluded.ip_address',
-      visitorKey,
-      ip,
-    )
 
     server.serializeAttachment(clientState)
     this.ctx.acceptWebSocket(server)
@@ -858,27 +1280,92 @@ export class AWordToSomeoneRoom extends DurableObject {
 
   private createTables() {
     this.ctx.storage.sql.exec(`
+      CREATE TABLE IF NOT EXISTS service_settings (
+        setting_key TEXT PRIMARY KEY,
+        setting_value INTEGER NOT NULL
+      );
+    `)
+
+    // Identities used to be hashed with a secret. They are now the values themselves — an
+    // IP network prefix, or the Google subject id — so the old rows cannot be matched to
+    // anyone and are dropped once. Guarded by a version so it never runs twice.
+    const schemaVersion = Number(
+      sqlRows<{ value: number }>(
+        this.ctx.storage.sql.exec("SELECT setting_value AS value FROM service_settings WHERE setting_key = 'schema_version'"),
+      )[0]?.value ?? 0,
+    )
+    if (schemaVersion < IDENTITY_SCHEMA_VERSION) {
+      for (const table of ['sender_state', 'messages', 'deliveries', 'accounts', 'account_sessions', 'bans']) {
+        try {
+          this.ctx.storage.sql.exec(`DROP TABLE IF EXISTS ${table}`)
+        } catch {}
+      }
+      this.ctx.storage.sql.exec(
+        "INSERT INTO service_settings (setting_key, setting_value) VALUES ('schema_version', ?) ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value",
+        IDENTITY_SCHEMA_VERSION,
+      )
+    }
+
+    this.ctx.storage.sql.exec(`
       CREATE TABLE IF NOT EXISTS messages (
         id TEXT PRIMARY KEY,
         text TEXT NOT NULL,
         country TEXT NOT NULL,
         created_at INTEGER NOT NULL,
-        sender_key TEXT NOT NULL,
+        sender_ip TEXT NOT NULL,
+        sender_account_id TEXT NOT NULL DEFAULT '',
         target_deliveries INTEGER NOT NULL,
         delivery_count INTEGER NOT NULL DEFAULT 0
       );
       CREATE INDEX IF NOT EXISTS messages_created_at ON messages(created_at);
-      CREATE TABLE IF NOT EXISTS sender_state (
-        sender_key TEXT PRIMARY KEY,
-        ip_address TEXT NOT NULL DEFAULT '',
+      -- One row per (word, recipient). This is what makes a like verifiable: the server,
+      -- not the client, decides who a like belongs to, and the row can only be spent once.
+      CREATE TABLE IF NOT EXISTS deliveries (
+        word_id TEXT NOT NULL,
+        recipient_key TEXT NOT NULL,
+        sender_ip TEXT NOT NULL,
+        sender_account_id TEXT NOT NULL DEFAULT '',
+        expires_at INTEGER NOT NULL,
+        feedback_action TEXT,
+        PRIMARY KEY (word_id, recipient_key)
+      );
+      CREATE INDEX IF NOT EXISTS deliveries_expiry ON deliveries(expires_at);
+      CREATE INDEX IF NOT EXISTS deliveries_recipient ON deliveries(recipient_key, expires_at);
+      -- Only signed-in visitors have a row here, and hearts are counted nowhere else.
+      -- account_id is the Google subject id: an opaque per-application identifier. No name,
+      -- email address or picture is requested or received.
+      CREATE TABLE IF NOT EXISTS accounts (
+        account_id TEXT PRIMARY KEY,
         likes INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        last_seen_at INTEGER NOT NULL DEFAULT 0
+      );
+      -- session_id is a hash of the cookie value, so a leak of this table cannot be replayed.
+      CREATE TABLE IF NOT EXISTS account_sessions (
+        session_id TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        last_used_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        hard_expires_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS account_sessions_expiry ON account_sessions(expires_at);
+      CREATE INDEX IF NOT EXISTS account_sessions_account ON account_sessions(account_id);
+      -- Reports and bans for one subject, which is either an IP line ('ip') or a signed-in
+      -- account ('account'). A report against a signed-in sender is recorded against both,
+      -- so neither changing network nor changing account clears it.
+      CREATE TABLE IF NOT EXISTS bans (
+        subject_type TEXT NOT NULL,
+        subject_id TEXT NOT NULL,
+        report_count INTEGER NOT NULL DEFAULT 0,
         ban_level INTEGER NOT NULL DEFAULT 0,
         banned_until INTEGER NOT NULL DEFAULT 0,
         last_ban_at INTEGER NOT NULL DEFAULT 0,
+        last_report_received_at INTEGER NOT NULL DEFAULT 0,
         last_report_sent_at INTEGER NOT NULL DEFAULT 0,
-        report_count INTEGER NOT NULL DEFAULT 0,
-        last_report_received_at INTEGER NOT NULL DEFAULT 0
+        PRIMARY KEY (subject_type, subject_id)
       );
+      CREATE INDEX IF NOT EXISTS bans_banned_until ON bans(banned_until);
       CREATE TABLE IF NOT EXISTS post_activity (
         created_at INTEGER NOT NULL
       );
@@ -914,35 +1401,62 @@ export class AWordToSomeoneRoom extends DurableObject {
       CREATE INDEX IF NOT EXISTS payment_comments_ip_created_at ON payment_comments(ip_address, created_at);
     `)
 
-    try {
-      this.ctx.storage.sql.exec("ALTER TABLE sender_state ADD COLUMN ip_address TEXT NOT NULL DEFAULT ''")
-    } catch {}
-    try {
-      this.ctx.storage.sql.exec('ALTER TABLE sender_state ADD COLUMN last_report_sent_at INTEGER NOT NULL DEFAULT 0')
-    } catch {}
-    try {
-      this.ctx.storage.sql.exec('ALTER TABLE sender_state ADD COLUMN report_count INTEGER NOT NULL DEFAULT 0')
-    } catch {}
-    try {
-      this.ctx.storage.sql.exec('ALTER TABLE sender_state ADD COLUMN last_report_received_at INTEGER NOT NULL DEFAULT 0')
-    } catch {}
+    // daily_metrics predates the identity reset and keeps its rows, so it still needs this.
     try {
       this.ctx.storage.sql.exec('ALTER TABLE daily_metrics ADD COLUMN support_jpy INTEGER NOT NULL DEFAULT 0')
     } catch {}
   }
 
-  private async visitorKey(ip: string) {
-    const secret = this.env.IP_HASH_SECRET
-    if (!secret) throw new Error('IP_HASH_SECRET is not configured')
-    const key = await crypto.subtle.importKey(
-      'raw',
-      new TextEncoder().encode(secret),
-      { name: 'HMAC', hash: 'SHA-256' },
-      false,
-      ['sign'],
+  private getBan(subjectType: 'ip' | 'account', subjectId: string) {
+    if (!subjectId) return null
+    return (
+      sqlRows<BanRow>(
+        this.ctx.storage.sql.exec(
+          'SELECT report_count, ban_level, banned_until, last_ban_at, last_report_received_at, last_report_sent_at FROM bans WHERE subject_type = ? AND subject_id = ?',
+          subjectType,
+          subjectId,
+        ),
+      )[0] ?? null
     )
-    const signature = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(ip))
-    return Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, '0')).join('')
+  }
+
+  // A report against a signed-in sender lands on their line and on their account, and the
+  // longer of the two applies. Changing network or account therefore does not clear a ban.
+  private bannedUntil(ip: string, accountId: string) {
+    return Math.max(Number(this.getBan('ip', ip)?.banned_until ?? 0), Number(this.getBan('account', accountId)?.banned_until ?? 0))
+  }
+
+  private applyReport(subjectType: 'ip' | 'account', subjectId: string, now: number) {
+    if (!subjectId) return 0
+
+    const existing = this.getBan(subjectType, subjectId)
+    const windowExpired = now - Number(existing?.last_report_received_at ?? 0) >= 24 * 60 * 60 * 1000
+    const reportCount = windowExpired ? 1 : Number(existing?.report_count ?? 0) + 1
+
+    if (reportCount < BAN_REPORT_THRESHOLD) {
+      this.ctx.storage.sql.exec(
+        'INSERT INTO bans (subject_type, subject_id, report_count, last_report_received_at) VALUES (?, ?, ?, ?) ON CONFLICT(subject_type, subject_id) DO UPDATE SET report_count = excluded.report_count, last_report_received_at = excluded.last_report_received_at',
+        subjectType,
+        subjectId,
+        reportCount,
+        now,
+      )
+      return 0
+    }
+
+    const previousLevel = now - Number(existing?.last_ban_at ?? 0) > BAN_RESET_MS ? 0 : Number(existing?.ban_level ?? 0)
+    const nextLevel = Math.min(previousLevel + 1, BAN_DURATIONS_MS.length)
+    const bannedUntil = now + BAN_DURATIONS_MS[nextLevel - 1]
+    this.ctx.storage.sql.exec(
+      'INSERT INTO bans (subject_type, subject_id, report_count, ban_level, banned_until, last_ban_at, last_report_received_at) VALUES (?, ?, 0, ?, ?, ?, ?) ON CONFLICT(subject_type, subject_id) DO UPDATE SET report_count = 0, ban_level = excluded.ban_level, banned_until = excluded.banned_until, last_ban_at = excluded.last_ban_at, last_report_received_at = excluded.last_report_received_at',
+      subjectType,
+      subjectId,
+      nextLevel,
+      bannedUntil,
+      now,
+      now,
+    )
+    return bannedUntil
   }
 
   private saveClient(ws: AttachedWebSocket, client: ClientState) {
@@ -960,48 +1474,135 @@ export class AWordToSomeoneRoom extends DurableObject {
   private getMessages() {
     return sqlRows<MessageRow>(
       this.ctx.storage.sql.exec(
-        'SELECT id, text, country, created_at, sender_key, target_deliveries, delivery_count FROM messages ORDER BY created_at ASC LIMIT ?',
+        'SELECT id, text, country, created_at, sender_ip, sender_account_id, target_deliveries, delivery_count FROM messages ORDER BY created_at ASC LIMIT ?',
         MAX_PENDING_WORDS,
       ),
     )
   }
 
-  private getSenderState(senderKey: string): SenderStateRow {
-    try {
-      const row = sqlRows<SenderStateRow>(
+  private getAccount(accountId: string) {
+    if (!accountId) return null
+    return (
+      sqlRows<AccountRow>(
         this.ctx.storage.sql.exec(
-          'SELECT likes, ban_level, banned_until, last_ban_at, last_report_sent_at, report_count, last_report_received_at FROM sender_state WHERE sender_key = ?',
-          senderKey,
+          'SELECT likes FROM accounts WHERE account_id = ?',
+          accountId,
         ),
-      )[0]
-      return (
-        row ?? {
-          likes: 0,
-          ban_level: 0,
-          banned_until: 0,
-          last_ban_at: 0,
-          last_report_sent_at: 0,
-          report_count: 0,
-          last_report_received_at: 0,
-        }
-      )
-    } catch {
-      const row = sqlRows<Partial<SenderStateRow>>(
-        this.ctx.storage.sql.exec(
-          'SELECT likes, ban_level, banned_until, last_ban_at FROM sender_state WHERE sender_key = ?',
-          senderKey,
-        ),
-      )[0]
-      return {
-        likes: Number(row?.likes ?? 0),
-        ban_level: Number(row?.ban_level ?? 0),
-        banned_until: Number(row?.banned_until ?? 0),
-        last_ban_at: Number(row?.last_ban_at ?? 0),
-        last_report_sent_at: 0,
-        report_count: 0,
-        last_report_received_at: 0,
-      }
+      )[0] ?? null
+    )
+  }
+
+  // Delivery dedup and self-delivery both work on "who is this", which is the account when
+  // signed in. Two devices on one account therefore count as one recipient. This value is
+  // never written to sender_state, whose keys are always IP-derived.
+  private identityKey(client: ClientState) {
+    return client.accountId ? `a:${client.accountId}` : `v:${client.ip}`
+  }
+
+  // Confirms the account cached on the socket still has a live session, and downgrades the
+  // socket to anonymous if it does not. Returns the account key, or '' when anonymous.
+  private refreshClientAccount(ws: AttachedWebSocket, client: ClientState, now: number) {
+    const sessionId = client.sessionId ?? null
+    const accountId = client.accountId ?? null
+    if (!sessionId || !accountId) return ''
+
+    const session = this.readSession(sessionId, now)
+    if (session && session.account_id === accountId) return accountId
+
+    client.accountId = null
+    client.sessionId = null
+    this.saveClient(ws, client)
+    this.clients.set(ws, client)
+    this.send(ws, { type: 'session', account: false })
+    return ''
+  }
+
+  private createSession(accountId: string, sessionId: string, now: number) {
+    this.ctx.storage.sql.exec(
+      'INSERT INTO accounts (account_id, created_at, last_seen_at) VALUES (?, ?, ?) ON CONFLICT(account_id) DO UPDATE SET last_seen_at = excluded.last_seen_at',
+      accountId,
+      now,
+      now,
+    )
+    // A fresh row every time: an existing session is never extended or reused on sign-in.
+    this.ctx.storage.sql.exec(
+      'INSERT INTO account_sessions (session_id, account_id, created_at, last_used_at, expires_at, hard_expires_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(session_id) DO NOTHING',
+      sessionId,
+      accountId,
+      now,
+      now,
+      now + SESSION_IDLE_MS,
+      now + SESSION_ABSOLUTE_MS,
+    )
+    // Bounds growth for someone who keeps signing in on new devices.
+    this.ctx.storage.sql.exec(
+      'DELETE FROM account_sessions WHERE account_id = ? AND session_id NOT IN (SELECT session_id FROM account_sessions WHERE account_id = ? ORDER BY created_at DESC LIMIT ?)',
+      accountId,
+      accountId,
+      MAX_SESSIONS_PER_ACCOUNT,
+    )
+  }
+
+  // Ends one session, or the whole account. Live sockets holding the session are downgraded
+  // immediately, otherwise a hibernated attachment would outlive the sign-out.
+  private endSession(sessionId: string, deleteAccount: boolean) {
+    const session = sqlRows<SessionRow>(
+      this.ctx.storage.sql.exec('SELECT account_id, hard_expires_at FROM account_sessions WHERE session_id = ?', sessionId),
+    )[0]
+
+    if (deleteAccount && session) {
+      this.ctx.storage.sql.exec('DELETE FROM account_sessions WHERE account_id = ?', session.account_id)
+      this.ctx.storage.sql.exec('DELETE FROM accounts WHERE account_id = ?', session.account_id)
+      this.ctx.storage.sql.exec("UPDATE messages SET sender_account_id = '' WHERE sender_account_id = ?", session.account_id)
+      this.ctx.storage.sql.exec("UPDATE deliveries SET sender_account_id = '' WHERE sender_account_id = ?", session.account_id)
+    } else {
+      this.ctx.storage.sql.exec('DELETE FROM account_sessions WHERE session_id = ?', sessionId)
     }
+
+    for (const socket of this.ctx.getWebSockets() as AttachedWebSocket[]) {
+      const client = this.clients.get(socket) ?? socket.deserializeAttachment()
+      if (!client) continue
+      const matches = deleteAccount && session ? client.accountId === session.account_id : client.sessionId === sessionId
+      if (!matches) continue
+
+      client.accountId = null
+      client.sessionId = null
+      this.saveClient(socket, client)
+      this.clients.set(socket, client)
+      this.send(socket, { type: 'session', account: false })
+    }
+  }
+
+  // The room reads the cookie itself; see the note on the /ws route about why an injected
+  // header would be forgeable.
+  private async resolveSession(request: Request, now: number) {
+    const value = readCookie(request, SESSION_COOKIE)
+    if (!value || !/^[A-Za-z0-9_-]{43}$/.test(value)) return null
+
+    const sessionId = await sha256Hex(value)
+    const session = this.readSession(sessionId, now)
+    if (!session) return null
+
+    this.ctx.storage.sql.exec(
+      'UPDATE account_sessions SET last_used_at = ?, expires_at = ? WHERE session_id = ?',
+      now,
+      now + SESSION_IDLE_MS,
+      sessionId,
+    )
+    this.ctx.storage.sql.exec('UPDATE accounts SET last_seen_at = ? WHERE account_id = ?', now, session.account_id)
+    return { accountId: session.account_id, sessionId }
+  }
+
+  private readSession(sessionId: string, now: number) {
+    const session = sqlRows<SessionRow>(
+      this.ctx.storage.sql.exec(
+        'SELECT account_id, hard_expires_at FROM account_sessions WHERE session_id = ? AND expires_at > ?',
+        sessionId,
+        now,
+      ),
+    )[0]
+    if (!session || Number(session.hard_expires_at) <= now) return null
+    return session
   }
 
   private publicWord(word: MessageRow) {
@@ -1010,15 +1611,18 @@ export class AWordToSomeoneRoom extends DurableObject {
       text: word.text,
       country: word.country,
       createdAt: Number(word.created_at),
-      senderKey: word.sender_key,
       deliveredCount: Number(word.delivery_count),
       maxDeliveries: Number(word.target_deliveries),
-      feedbackAvailable: true,
+      // Only a signed-in sender can hold likes, so only their words offer the button.
+      likeAvailable: word.sender_account_id !== '',
+      reportAvailable: true,
     }
   }
 
   private cleanupTransientData(now: number) {
     this.ctx.storage.sql.exec('DELETE FROM messages WHERE created_at < ?', now - MESSAGE_RETENTION_MS)
+    this.ctx.storage.sql.exec('DELETE FROM deliveries WHERE expires_at < ?', now)
+    this.ctx.storage.sql.exec('DELETE FROM account_sessions WHERE expires_at < ?', now)
     this.ctx.storage.sql.exec('DELETE FROM post_activity WHERE created_at < ?', now - POST_ACTIVITY_WINDOW_MS)
     this.ctx.storage.sql.exec('DELETE FROM comments WHERE created_at < ?', now - COMMENT_RETENTION_MS)
     this.ctx.storage.sql.exec('DELETE FROM payment_comments WHERE created_at < ?', now - PAYMENT_COMMENT_RETENTION_MS)
@@ -1087,69 +1691,39 @@ export class AWordToSomeoneRoom extends DurableObject {
       } catch {}
     }
 
-    let senderStates: Array<{
-      senderKey: string
-      ipAddress: string
-      likes: number
-      banLevel: number
-      bannedUntil: number
-      lastBanAt: number
-      lastReportSentAt: number
-      reportCount: number
-      lastReportReceivedAt: number
-    }> = []
+    let accountStates: AdminStats['accountStates'] = []
     try {
-      senderStates = sqlRows<{
-        sender_key: string
-        ip_address: string
-        likes: number
-        ban_level: number
-        banned_until: number
-        last_ban_at: number
-        last_report_sent_at: number
-        report_count: number
-        last_report_received_at: number
-      }>(
+      accountStates = sqlRows<{ account_id: string; likes: number; created_at: number; last_seen_at: number }>(
         this.ctx.storage.sql.exec(
-          'SELECT sender_key, COALESCE(ip_address, "") AS ip_address, likes, ban_level, banned_until, last_ban_at, last_report_sent_at, report_count, last_report_received_at FROM sender_state ORDER BY likes DESC, last_ban_at DESC',
+          'SELECT account_id, likes, created_at, last_seen_at FROM accounts ORDER BY likes DESC, created_at ASC',
         ),
       ).map((row) => ({
-        senderKey: row.sender_key,
-        ipAddress: row.ip_address,
+        accountId: row.account_id,
         likes: Number(row.likes),
+        createdAt: Number(row.created_at),
+        lastSeenAt: Number(row.last_seen_at),
+      }))
+    } catch {}
+
+    let banStates: AdminStats['banStates'] = []
+    try {
+      banStates = sqlRows<
+        BanRow & { subject_type: string; subject_id: string }
+      >(
+        this.ctx.storage.sql.exec(
+          'SELECT subject_type, subject_id, report_count, ban_level, banned_until, last_ban_at, last_report_received_at, last_report_sent_at FROM bans ORDER BY banned_until DESC, last_report_received_at DESC',
+        ),
+      ).map((row) => ({
+        subjectType: row.subject_type,
+        subjectId: row.subject_id,
+        reportCount: Number(row.report_count),
         banLevel: Number(row.ban_level),
         bannedUntil: Number(row.banned_until),
         lastBanAt: Number(row.last_ban_at),
-        lastReportSentAt: Number(row.last_report_sent_at),
-        reportCount: Number(row.report_count),
         lastReportReceivedAt: Number(row.last_report_received_at),
+        lastReportSentAt: Number(row.last_report_sent_at),
       }))
-    } catch {
-      try {
-        senderStates = sqlRows<{
-          sender_key: string
-          ip_address?: string
-          likes: number
-          ban_level: number
-          banned_until: number
-          last_ban_at: number
-        }>(
-          this.ctx.storage.sql.exec(
-            'SELECT sender_key, COALESCE(ip_address, "") AS ip_address, likes, ban_level, banned_until, last_ban_at FROM sender_state ORDER BY likes DESC, last_ban_at DESC',
-          ),
-        ).map((row) => ({
-          senderKey: row.sender_key,
-          ipAddress: row.ip_address ?? '',
-          likes: Number(row.likes),
-          banLevel: Number(row.ban_level),
-          bannedUntil: Number(row.banned_until),
-          lastBanAt: Number(row.last_ban_at),
-          lastReportSentAt: 0,
-          reportCount: 0,
-          lastReportReceivedAt: 0,
-        }))
-      } catch {}
-    }
+    } catch {}
 
     const queuedWords = Number(
       sqlRows<{ count: number }>(this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM messages'))[0]?.count ?? 0,
@@ -1169,7 +1743,7 @@ export class AWordToSomeoneRoom extends DurableObject {
     try {
       reportsLast24Hours = Number(
         sqlRows<{ count: number }>(
-          this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM sender_state WHERE last_report_received_at >= ?', now - 24 * 60 * 60 * 1000),
+          this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM bans WHERE last_report_received_at >= ?', now - 24 * 60 * 60 * 1000),
         )[0]?.count ?? 0,
       )
     } catch {}
@@ -1178,16 +1752,18 @@ export class AWordToSomeoneRoom extends DurableObject {
     try {
       activeBans = Number(
         sqlRows<{ count: number }>(
-          this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM sender_state WHERE banned_until > ?', now),
+          this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM bans WHERE banned_until > ?', now),
         )[0]?.count ?? 0,
       )
     } catch {}
 
+    // Counted from accounts now. Any likes still sitting in sender_state were earned by an
+    // IP before sign-in existed and cannot be attributed to anyone.
     let likesTotal = 0
     try {
       likesTotal = Number(
         sqlRows<{ count: number }>(
-          this.ctx.storage.sql.exec('SELECT COALESCE(SUM(likes), 0) AS count FROM sender_state'),
+          this.ctx.storage.sql.exec('SELECT COALESCE(SUM(likes), 0) AS count FROM accounts'),
         )[0]?.count ?? 0,
       )
     } catch {}
@@ -1207,7 +1783,8 @@ export class AWordToSomeoneRoom extends DurableObject {
       activeBans,
       connections: this.clients.size,
       dailyMetrics,
-      senderStates,
+      accountStates,
+      banStates,
       feedbackWaiting,
       likesTotal,
       maintenanceMode: this.isMaintenanceMode(),
@@ -1394,7 +1971,9 @@ export class AWordToSomeoneRoom extends DurableObject {
 
   private sendSnapshot(ws: WebSocket) {
     const client = this.clients.get(ws)
-    const profile = client ? this.getSenderState(client.visitorKey) : { likes: 0 }
+    // Likes belong to accounts only, so an anonymous visitor always reports zero.
+    const accountId = client?.accountId ?? ''
+    const likes = accountId ? Number(this.getAccount(accountId)?.likes ?? 0) : 0
     this.send(ws, {
       type: 'state',
       words: [],
@@ -1404,7 +1983,7 @@ export class AWordToSomeoneRoom extends DurableObject {
       receiveCooldownMs: RECEIVE_COOLDOWN_MS,
       activeListeners: this.countActiveListeners(),
       active: Boolean(client?.active),
-      profile: { likes: Number(profile.likes) },
+      profile: { likes, account: Boolean(accountId) },
     })
   }
 
@@ -1412,9 +1991,13 @@ export class AWordToSomeoneRoom extends DurableObject {
     const now = Date.now()
     this.cleanupTransientData(now)
 
-    const senderState = this.getSenderState(client.visitorKey)
-    if (Number(senderState.banned_until) > now) {
-      const until = new Date(Number(senderState.banned_until)).toLocaleDateString('ja-JP')
+    // A socket can stay open for days, so the attachment is a cached decision. Re-check the
+    // session here, where the account is about to be written onto a message.
+    const postingAccountId = this.refreshClientAccount(ws, client, now)
+
+    const bannedUntil = this.bannedUntil(client.ip, postingAccountId)
+    if (bannedUntil > now) {
+      const until = new Date(bannedUntil).toLocaleDateString('ja-JP')
       this.sendError(ws, 'sender_banned', `この回線からの送信は${until}まで停止されています。`)
       return
     }
@@ -1431,12 +2014,15 @@ export class AWordToSomeoneRoom extends DurableObject {
       return
     }
 
-    const recipientCapacity = this.activeRecipientCapacity(client.visitorKey)
+    const recipientCapacity = this.activeRecipientCapacity(client.ip)
 
     const recentPosts = sqlRows<{ count: number }>(
       this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM post_activity WHERE created_at >= ?', now - POST_ACTIVITY_WINDOW_MS),
     )[0]?.count ?? 0
-    const targetDeliveries = this.deliveryTarget(Number(recentPosts), recipientCapacity, Number(senderState.likes))
+    // The reach bonus follows the likes, which now live on the account. An anonymous sender
+    // has none, and so gets the baseline reach.
+    const accountLikes = postingAccountId ? Number(this.getAccount(postingAccountId)?.likes ?? 0) : 0
+    const targetDeliveries = this.deliveryTarget(Number(recentPosts), recipientCapacity, accountLikes)
 
     const queued = sqlRows<{ count: number }>(this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM messages'))[0]?.count ?? 0
     if (Number(queued) >= MAX_PENDING_WORDS) {
@@ -1445,7 +2031,6 @@ export class AWordToSomeoneRoom extends DurableObject {
       )[0]
 
       if (oldestMessage) {
-        this.ctx.storage.sql.exec('DELETE FROM deliveries WHERE word_id = ?', oldestMessage.id)
         this.ctx.storage.sql.exec('DELETE FROM messages WHERE id = ?', oldestMessage.id)
       }
     }
@@ -1455,36 +2040,35 @@ export class AWordToSomeoneRoom extends DurableObject {
       text,
       country: client.country || 'unknown',
       created_at: now,
-      sender_key: client.visitorKey,
+      sender_ip: client.ip,
+      // Stamped once, at post time. Recipients get a like button only when this is set,
+      // and the like is credited here rather than to whatever the client claims later.
+      sender_account_id: postingAccountId,
       target_deliveries: targetDeliveries,
       delivery_count: 0,
     }
     this.ctx.storage.sql.exec(
-      'INSERT INTO messages (id, text, country, created_at, sender_key, target_deliveries, delivery_count) VALUES (?, ?, ?, ?, ?, ?, 0)',
+      'INSERT INTO messages (id, text, country, created_at, sender_ip, sender_account_id, target_deliveries, delivery_count) VALUES (?, ?, ?, ?, ?, ?, ?, 0)',
       word.id,
       word.text,
       word.country,
       word.created_at,
-      word.sender_key,
+      word.sender_ip,
+      word.sender_account_id,
       word.target_deliveries,
     )
     this.ctx.storage.sql.exec('INSERT INTO post_activity (created_at) VALUES (?)', now)
     this.recordDailyMessage(now)
 
-    this.ctx.storage.sql.exec(
-      'INSERT INTO sender_state (sender_key, ip_address) VALUES (?, ?) ON CONFLICT(sender_key) DO UPDATE SET ip_address = excluded.ip_address',
-      client.visitorKey,
-      client.ip || '',
-    )
-    this.send(ws, { type: 'posted', serverTime: now, profile: { likes: Number(senderState.likes) } })
+    this.send(ws, { type: 'posted', serverTime: now, profile: { likes: accountLikes } })
     await this.distributeAvailableWords(now)
   }
 
   private activeRecipientCapacity(senderKey: string) {
     return new Set(
       [...this.clients.values()]
-        .filter((client) => client.active && client.visitorKey !== senderKey)
-        .map((client) => client.visitorKey),
+        .filter((client) => client.active && client.ip !== senderKey)
+        .map((client) => client.ip),
     ).size
   }
 
@@ -1500,7 +2084,7 @@ export class AWordToSomeoneRoom extends DurableObject {
     for (const word of this.getMessages()) {
       let deliveredCount = Number(word.delivery_count)
       const currentTarget = Number(word.target_deliveries)
-      const reachableTarget = Math.max(deliveredCount, Math.min(currentTarget, Math.max(1, this.activeRecipientCapacity(word.sender_key))))
+      const reachableTarget = Math.max(deliveredCount, Math.min(currentTarget, Math.max(1, this.activeRecipientCapacity(word.sender_ip))))
       if (reachableTarget !== currentTarget) {
         this.ctx.storage.sql.exec('UPDATE messages SET target_deliveries = ? WHERE id = ?', reachableTarget, word.id)
       }
@@ -1512,7 +2096,8 @@ export class AWordToSomeoneRoom extends DurableObject {
 
       for (const [ws, client] of this.clients) {
         if (!client.active) continue
-        if (client.visitorKey === word.sender_key) continue
+        if (client.ip === word.sender_ip) continue
+        if (word.sender_account_id && client.accountId === word.sender_account_id) continue
         if (now - client.lastReceivedAt < RECEIVE_COOLDOWN_MS) continue
         if (deliveredCount >= reachableTarget) break
 
@@ -1520,6 +2105,16 @@ export class AWordToSomeoneRoom extends DurableObject {
         client.lastReceivedAt = now
         this.saveClient(ws as AttachedWebSocket, client)
         this.ctx.storage.sql.exec('UPDATE messages SET delivery_count = ? WHERE id = ?', deliveredCount, word.id)
+        // The receipt is what makes a later like verifiable, so it is recorded server-side
+        // with the sender taken from the message, never from anything the client sends.
+        this.ctx.storage.sql.exec(
+          'INSERT INTO deliveries (word_id, recipient_key, sender_ip, sender_account_id, expires_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(word_id, recipient_key) DO NOTHING',
+          word.id,
+          this.identityKey(client),
+          word.sender_ip,
+          word.sender_account_id,
+          now + FEEDBACK_WINDOW_MS,
+        )
         this.send(ws, {
           type: 'word',
           word: this.publicWord({ ...word, delivery_count: deliveredCount }),
@@ -1544,7 +2139,7 @@ export class AWordToSomeoneRoom extends DurableObject {
       if (Number(word.delivery_count) >= Number(word.target_deliveries)) continue
 
       for (const client of this.clients.values()) {
-        if (!client.active || client.visitorKey === word.sender_key) continue
+        if (!client.active || client.ip === word.sender_ip) continue
         const availableAt = client.lastReceivedAt + RECEIVE_COOLDOWN_MS
         if (availableAt <= now) continue
         nextDeliveryAt = nextDeliveryAt === null ? availableAt : Math.min(nextDeliveryAt, availableAt)
@@ -1563,8 +2158,7 @@ export class AWordToSomeoneRoom extends DurableObject {
   ) {
     const action = payload.action === 'like' ? 'like' : payload.action === 'ban' ? 'ban' : null
     const wordId = typeof payload.wordId === 'string' ? payload.wordId : ''
-    const targetSenderKey = typeof payload.targetSenderKey === 'string' ? payload.targetSenderKey : ''
-    if (!action || !wordId || !targetSenderKey) {
+    if (!action || !wordId) {
       this.sendError(ws, 'invalid_feedback', 'フィードバックのリクエストが無効です。')
       return
     }
@@ -1572,15 +2166,73 @@ export class AWordToSomeoneRoom extends DurableObject {
     const now = Date.now()
     this.cleanupTransientData(now)
 
-    if (action === 'like') {
+    // The delivery receipt is the authority for who may react and to whom. Without it a
+    // client could name any target it liked and repeat the request without limit.
+    const recipientKey = this.identityKey(client)
+    const delivery = sqlRows<DeliveryRow>(
       this.ctx.storage.sql.exec(
-        'INSERT INTO sender_state (sender_key, likes) VALUES (?, 1) ON CONFLICT(sender_key) DO UPDATE SET likes = likes + 1',
-        targetSenderKey,
+        'SELECT sender_ip, sender_account_id, feedback_action FROM deliveries WHERE word_id = ? AND recipient_key = ? AND expires_at >= ?',
+        wordId,
+        recipientKey,
+        now,
+      ),
+    )[0]
+
+    if (!delivery) {
+      this.sendError(ws, 'feedback_expired', 'この言葉への反応期限が過ぎました。')
+      return
+    }
+    if (delivery.feedback_action) {
+      this.sendError(ws, 'feedback_already_sent', 'この言葉にはすでに反応しています。')
+      return
+    }
+
+    const targetSenderIp = delivery.sender_ip
+    const targetAccountId = delivery.sender_account_id
+
+    if (action === 'like') {
+      // Hiding the button is only presentation; this is the control.
+      if (!targetAccountId) {
+        this.sendError(ws, 'like_unavailable', 'この言葉にはハートを送れません。')
+        return
+      }
+      if (targetAccountId === (client.accountId ?? '') || targetSenderIp === client.ip) {
+        this.sendError(ws, 'like_self', '自分の言葉にはハートを送れません。')
+        return
+      }
+
+      const likesSent = Number(
+        sqlRows<{ count: number }>(
+          this.ctx.storage.sql.exec(
+            "SELECT COUNT(*) AS count FROM deliveries WHERE recipient_key = ? AND feedback_action = 'like' AND expires_at >= ?",
+            recipientKey,
+            now,
+          ),
+        )[0]?.count ?? 0,
       )
+      if (likesSent >= MAX_LIKES_PER_RECIPIENT_PER_DAY) {
+        this.sendError(ws, 'like_limit_reached', '本日のハートの上限に達しました。')
+        return
+      }
+
+      // Claiming the receipt is what prevents a repeat, so it must succeed before crediting.
+      this.ctx.storage.sql.exec(
+        "UPDATE deliveries SET feedback_action = 'like' WHERE word_id = ? AND recipient_key = ? AND feedback_action IS NULL",
+        wordId,
+        recipientKey,
+      )
+      const claimed = Number(sqlRows<{ changes: number }>(this.ctx.storage.sql.exec('SELECT changes() AS changes'))[0]?.changes ?? 0)
+      if (claimed === 0) {
+        this.sendError(ws, 'feedback_already_sent', 'この言葉にはすでに反応しています。')
+        return
+      }
+
+      this.ctx.storage.sql.exec('UPDATE accounts SET likes = likes + 1 WHERE account_id = ?', targetAccountId)
       this.send(ws, { type: 'feedback', wordId, action: 'like' })
-      const likes = Number(this.getSenderState(targetSenderKey).likes)
+
+      const likes = Number(this.getAccount(targetAccountId)?.likes ?? 0)
       for (const [recipient, candidate] of this.clients) {
-        if (candidate.visitorKey === targetSenderKey) {
+        if ((candidate.accountId ?? '') === targetAccountId) {
           this.send(recipient, { type: 'posted', profile: { likes } })
         }
       }
@@ -1588,44 +2240,39 @@ export class AWordToSomeoneRoom extends DurableObject {
     }
 
     // action === 'ban'
-    const reporterState = this.getSenderState(client.visitorKey)
-    if (now - Number(reporterState.last_report_sent_at) < 24 * 60 * 60 * 1000) {
+    const reporter = this.getBan('ip', client.ip)
+    if (now - Number(reporter?.last_report_sent_at ?? 0) < 24 * 60 * 60 * 1000) {
       this.sendError(ws, 'ban_limit_reached', '禁止設定は24時間に1回までです。')
       return
     }
 
-    // 実行者の最終送信日時を更新
     this.ctx.storage.sql.exec(
-      'INSERT INTO sender_state (sender_key, last_report_sent_at) VALUES (?, ?) ON CONFLICT(sender_key) DO UPDATE SET last_report_sent_at = excluded.last_report_sent_at',
-      client.visitorKey,
+      "UPDATE deliveries SET feedback_action = 'ban' WHERE word_id = ? AND recipient_key = ? AND feedback_action IS NULL",
+      wordId,
+      recipientKey,
+    )
+    const claimedReport = Number(sqlRows<{ changes: number }>(this.ctx.storage.sql.exec('SELECT changes() AS changes'))[0]?.changes ?? 0)
+    if (claimedReport === 0) {
+      this.sendError(ws, 'feedback_already_sent', 'この言葉にはすでに反応しています。')
+      return
+    }
+
+    // One report per reporter per 24 hours, tracked on the reporter's own line.
+    this.ctx.storage.sql.exec(
+      "INSERT INTO bans (subject_type, subject_id, last_report_sent_at) VALUES ('ip', ?, ?) ON CONFLICT(subject_type, subject_id) DO UPDATE SET last_report_sent_at = excluded.last_report_sent_at",
+      client.ip,
       now,
     )
 
-    // 受信者の通報カウント更新
-    const targetState = this.getSenderState(targetSenderKey)
-    const isReceivedExpired = now - Number(targetState.last_report_received_at) >= 24 * 60 * 60 * 1000
-    const nextReportCount = isReceivedExpired ? 1 : Number(targetState.report_count) + 1
-    let bannedUntil = 0
+    // The count is applied to the line and, when the sender was signed in, to the account
+    // as well, so that neither switching network nor switching account resets it.
+    const lineBannedUntil = this.applyReport('ip', targetSenderIp, now)
+    const accountBannedUntil = this.applyReport('account', targetAccountId, now)
+    const bannedUntil = Math.max(lineBannedUntil, accountBannedUntil)
 
-    if (nextReportCount >= BAN_REPORT_THRESHOLD) {
-      const previousLevel = now - Number(targetState.last_ban_at) > BAN_RESET_MS ? 0 : Number(targetState.ban_level)
-      const nextLevel = Math.min(previousLevel + 1, BAN_DURATIONS_MS.length)
-      bannedUntil = now + BAN_DURATIONS_MS[nextLevel - 1]
-      this.ctx.storage.sql.exec(
-        'INSERT INTO sender_state (sender_key, ban_level, banned_until, last_ban_at, report_count, last_report_received_at) VALUES (?, ?, ?, ?, 0, ?) ON CONFLICT(sender_key) DO UPDATE SET ban_level = excluded.ban_level, banned_until = excluded.banned_until, last_ban_at = excluded.last_ban_at, report_count = 0, last_report_received_at = excluded.last_report_received_at',
-        targetSenderKey,
-        nextLevel,
-        bannedUntil,
-        now,
-      )
-      this.ctx.storage.sql.exec('DELETE FROM messages WHERE sender_key = ?', targetSenderKey)
-    } else {
-      this.ctx.storage.sql.exec(
-        'INSERT INTO sender_state (sender_key, report_count, last_report_received_at) VALUES (?, ?, ?) ON CONFLICT(sender_key) DO UPDATE SET report_count = excluded.report_count, last_report_received_at = excluded.last_report_received_at',
-        targetSenderKey,
-        nextReportCount,
-        now,
-      )
+    if (lineBannedUntil) this.ctx.storage.sql.exec('DELETE FROM messages WHERE sender_ip = ?', targetSenderIp)
+    if (accountBannedUntil) {
+      this.ctx.storage.sql.exec('DELETE FROM messages WHERE sender_account_id = ?', targetAccountId)
     }
 
     this.send(ws, { type: 'feedback', wordId, action: 'ban', bannedUntil })
