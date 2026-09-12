@@ -32,7 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Run passive public-site baseline scan
-        uses: zaproxy/action-baseline@f948cb8d66e25e330a23e64e3fc72a5c0018b16d # pinned upstream commit
+        uses: zaproxy/action-baseline@8e809c982d8155eda2594e5732ae1b580ed276f9 # pinned upstream commit
         with:
           target: https://a-word-to-someone.studio-orionn.com
           rules_file_name: .zap-baseline-rules.tsv
