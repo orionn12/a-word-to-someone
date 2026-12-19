@@ -1,0 +1,10 @@
+Generated with the built-in image_gen tool.
+Final asset: public/ogp.png (1730 x 909, approximately 1.91:1).
+
+Use case: ads-marketing
+Asset type: final website Open Graph social sharing image, landscape 1200x630 pixels (1.90476:1).
+Create a polished minimal editorial brand image for "A Word to Someone", a quiet realtime website where short anonymous words reach strangers across languages.
+Backdrop: almost black #050505 with extremely subtle fine grain. Palette off-white #f7f7f2, charcoal #151515, muted warm gray, tiny restrained coral #f54e5a accent.
+Composition: generous negative space, left-aligned large exceptionally clean sans-serif typography occupying left 65%, exact title broken over two lines "A Word" then "to Someone". Smaller clear Japanese tagline beneath, exact text "その一言が誰かに届く". Keep text comfortably within 85px safe margins. Title is the hero and perfectly readable at thumbnail size.
+Right third: poetic abstract illustration of two delicate rounded speech forms made of translucent smoked glass, connected by a very fine softly glowing off-white trail, conveying a small word traveling to another person. A single tiny muted coral light near the destination. Elegant dimensional material, quiet subtle light, restrained rather than sci-fi. Artwork stays clear of text.
+No additional text, no watermark, no browser UI, no badges, no people, no globe, no big gradients. Finished production graphic, full bleed. Render Japanese accurately. Output exactly 1200x630 if possible.

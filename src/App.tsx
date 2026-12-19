@@ -178,6 +178,7 @@ const TEXT_JA = {
   linkBlocked: '\u30ea\u30f3\u30af\u3084\u30ea\u30f3\u30af\u306e\u3088\u3046\u306a\u6587\u5b57\u5217\u306f\u9001\u4fe1\u3067\u304d\u307e\u305b\u3093\u3002',
   noticeEyebrow: '\u56fd\u5185\u5411\u3051\u30b5\u30f3\u30d7\u30eb',
   paused: '\u4e00\u6642\u505c\u6b62\u4e2d',
+  queueLimitReached: '\u5f85\u6a5f\u4e2d\u306e\u8a00\u8449\u304c30\u4ef6\u306b\u306a\u308a\u307e\u3057\u305f\u3002\u5c4a\u3044\u3066\u304b\u3089\u3001\u6b21\u306e\u8a00\u8449\u3092\u9001\u3063\u3066\u304f\u3060\u3055\u3044\u3002',
   secretBlocked: '\u79d8\u5bc6\u60c5\u5831\u3001\u8a8d\u8a3c\u60c5\u5831\u3001\u30ad\u30fc\u3001\u500b\u4eba\u8b58\u5225\u60c5\u5831\u306f\u9001\u4fe1\u3067\u304d\u307e\u305b\u3093\u3002',
   serverError: '\u51e6\u7406\u3092\u5b8c\u4e86\u3067\u304d\u307e\u305b\u3093\u3067\u3057\u305f\u3002\u3057\u3070\u3089\u304f\u3057\u3066\u304b\u3089\u3082\u3046\u4e00\u5ea6\u304a\u8a66\u3057\u304f\u3060\u3055\u3044\u3002',
   send: '\u9001\u4fe1',
@@ -269,6 +270,7 @@ const TEXT_EN: UiText = {
   linkBlocked: 'Links and link-like text cannot be sent.',
   noticeEyebrow: 'A quiet public space',
   paused: 'Paused',
+  queueLimitReached: 'You already have 30 words waiting to be delivered. Send the next one once some of them arrive.',
   secretBlocked: 'Confidential, authentication, key, and personal-identification information cannot be sent.',
   serverError: 'Something went wrong. Please try again shortly.',
   send: 'Send',
@@ -341,9 +343,9 @@ const TEXT_EN: UiText = {
 }
 
 const CURRENT_PRIVACY_POLICY_JA = [
-  'このサービスは、短い言葉を他の利用者に届ける公開型サービスです。言葉の送信と受信にアカウントは必要ありません。ハートを受け取る場合のみGoogleアカウントでのログインが必要です。言葉と送信元の国・地域ラベルは受信者に表示されます。個人情報、機密情報、パスワード、認証コード、決済情報は投稿しないでください。',
+  'このサービスは、短い言葉を他の利用者に届ける公開型サービスです。言葉の送信と受信にアカウントは必要ありません。ハートを受け取る場合のみGoogleアカウントでのログインが必要です。一つの言葉は、一人の受信者にだけ届きます。言葉と送信元の国・地域ラベルは、その受信者に表示されます。個人情報、機密情報、パスワード、認証コード、決済情報は投稿しないでください。',
   'Googleでログインした場合、Googleから受け取る利用者識別子（sub）を保存し、ハートの集計とログイン状態の維持にのみ使用します。この識別子はこのサービス専用の符号で、氏名やメールアドレスを含まず、他のサービスで同じ人を特定するために使うことはできません。氏名、メールアドレス、プロフィール写真は要求も取得もしません。パスワードはこのサービスでは作成も受領もしません。ログイン状態を保つための値をCookieに保存します。ログアウトすると無効になり、アカウント削除を選ぶと、アカウントと受け取ったハートは削除されます。',
-  '送信した言葉は選ばれた受信者への配信後に削除されます。配信されなかった待機中の言葉も24時間後に削除されます。ただし、受信者による閲覧、保存、再送を運営が完全に防ぐことはできません。このサービスは非公開の連絡手段ではありません。',
+  '送信した言葉は、一人の受信者への配信後に削除されます。まだ届いていない言葉は、届くまで保存されます。ただし、受信者による閲覧、保存、再送を運営が完全に防ぐことはできません。このサービスは非公開の連絡手段ではありません。',
   '不正利用を防ぐため、接続元IPアドレスから復元できない識別子を作り、送信制限、ハート、禁止設定の集計に使用します。通常の言葉の送信について、接続元IPアドレスそのものは保存しません。',
   '国・地域情報はCloudflareが提供する接続情報から取得し、配信、国・地域ラベル、接続数の表示に使用します。国籍、住所、正確な位置、使用言語を示すものではなく、不正確な場合があります。',
   'このサービスはCloudflareのホスティングおよびセキュリティ機能を利用しています。Cloudflareは、サービス提供、インシデント対応、不正利用防止のために技術的な接続情報を処理する場合があります。',
@@ -357,9 +359,9 @@ const CURRENT_PRIVACY_POLICY_JA = [
 ]
 
 const CURRENT_PRIVACY_POLICY_EN = [
-  'This is a public service that sends short words to other users. No account is required to send or receive words; signing in with Google is required only to receive hearts. Each word and its sender country or region label are shown to its recipients. Do not submit personal information, confidential information, passwords, authentication codes, or payment information.',
+  'This is a public service that sends short words to other users. No account is required to send or receive words; signing in with Google is required only to receive hearts. Each word reaches exactly one recipient. The word and its sender country or region label are shown to that recipient. Do not submit personal information, confidential information, passwords, authentication codes, or payment information.',
   'When you sign in with Google, the user identifier (sub) returned by Google is stored and used only to count hearts and to keep you signed in. That identifier is specific to this service, contains no name or email address, and cannot be used to identify the same person on another service. No name, email address, or profile picture is requested or received. This service never creates or receives a password. A cookie stores the value that keeps you signed in; signing out invalidates it, and choosing to delete your account removes the account and the hearts it received.',
-  'A submitted word is removed after delivery to its selected recipients. Undelivered queued words are also deleted after 24 hours. However, the operator cannot fully prevent recipients from viewing, capturing, or retransmitting it. This service is not a private communication channel.',
+  'A submitted word is removed once it has been delivered to its one recipient. A word that has not been delivered yet is kept until it is. However, the operator cannot fully prevent that recipient from viewing, capturing, or retransmitting it. This service is not a private communication channel.',
   'To prevent abuse, the service derives a non-reversible identifier from the connection IP address and uses it for sending limits, hearts, and safety-report aggregation. The service does not store the connection IP address for ordinary word submissions.',
   'Country or region information is obtained from connection information provided by Cloudflare and is used for delivery, country or region labels, and connection counts. It does not identify nationality, address, exact location, or language and can be inaccurate.',
   'This service uses Cloudflare hosting and security features. Cloudflare may process technical connection information to provide the service, respond to incidents, and prevent abuse.',
@@ -409,6 +411,7 @@ const REPLY_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i
 const SUPPORT_PAYMENT_LINK_URL = 'https://buy.stripe.com/7sY3cx5At2v15HX4vdf3a00'
 const SERVER_SAFETY_ERROR_KEYS: Record<string, keyof UiText> = {
   address_blocked: 'addressBlocked',
+  queue_limit_reached: 'queueLimitReached',
   code_blocked: 'codeBlocked',
   dangerous_content_blocked: 'dangerousContentBlocked',
   file_blocked: 'fileBlocked',

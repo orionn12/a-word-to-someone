@@ -182,8 +182,11 @@ type AttachedWebSocket = WebSocket & {
   deserializeAttachment: () => ClientState | undefined
 }
 
-const MAX_PENDING_WORDS = 5
-const MAX_DELIVERIES_PER_WORD = 10
+const MAX_PENDING_WORDS = 1_000
+// How many undelivered words one sender may hold in the queue at once.
+const MAX_QUEUED_WORDS_PER_SENDER = 30
+// One word reaches exactly one person. This is the whole delivery rule.
+const MAX_DELIVERIES_PER_WORD = 1
 const RECEIVE_COOLDOWN_MS = 30_000
 const POST_ACTIVITY_WINDOW_MS = 5 * 60 * 1000
 const MAX_TEXT_LENGTH = 220
@@ -198,7 +201,6 @@ const MAX_COMMENTS_PER_IP_PER_DAY = 3
 const MAX_PAYMENT_COMMENTS_PER_IP_PER_DAY = 2
 const COMMENT_RETENTION_MS = 180 * 24 * 60 * 60 * 1000
 const PAYMENT_COMMENT_RETENTION_MS = 180 * 24 * 60 * 60 * 1000
-const MESSAGE_RETENTION_MS = 24 * 60 * 60 * 1000
 const CLEANUP_ALARM_MS = 24 * 60 * 60 * 1000
 // How long a received word can still be reacted to, and therefore how long its delivery
 // receipt is kept.
@@ -1159,13 +1161,14 @@ export class AWordToSomeoneRoom extends DurableObject<Env> {
     }
 
     if (url.pathname === '/health') {
-      const waiting = this.getMessages().length
+      const waiting = this.countMessages()
       return Response.json({
         ok: true,
         activeListeners: this.countActiveListeners(),
         connections: this.clients.size,
         words: waiting,
         maxPendingWords: MAX_PENDING_WORDS,
+        maxQueuedWordsPerSender: MAX_QUEUED_WORDS_PER_SENDER,
         maxDeliveriesPerWord: MAX_DELIVERIES_PER_WORD,
         receiveCooldownSeconds: RECEIVE_COOLDOWN_MS / 1000,
       })
@@ -1313,6 +1316,8 @@ export class AWordToSomeoneRoom extends DurableObject<Env> {
         delivery_count INTEGER NOT NULL DEFAULT 0
       );
       CREATE INDEX IF NOT EXISTS messages_created_at ON messages(created_at);
+      -- Counting one sender's queued words happens on every post, so it must not scan the queue.
+      CREATE INDEX IF NOT EXISTS messages_sender_ip ON messages(sender_ip);
       -- One row per (word, recipient). This is what makes a like verifiable: the server,
       -- not the client, decides who a like belongs to, and the row can only be spent once.
       CREATE TABLE IF NOT EXISTS deliveries (
@@ -1466,13 +1471,19 @@ export class AWordToSomeoneRoom extends DurableObject<Env> {
     return count
   }
 
-  private getMessages() {
+  // The queue can hold far more than can be handed out at once, so the caller says how many
+  // rows it can actually use. Reading the whole queue to deliver a handful would not scale.
+  private getMessages(limit: number) {
     return sqlRows<MessageRow>(
       this.ctx.storage.sql.exec(
         'SELECT id, text, country, created_at, sender_ip, sender_account_id, target_deliveries, delivery_count FROM messages ORDER BY created_at ASC LIMIT ?',
-        MAX_PENDING_WORDS,
+        limit,
       ),
     )
+  }
+
+  private countMessages() {
+    return Number(sqlRows<{ count: number }>(this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM messages'))[0]?.count ?? 0)
   }
 
   private getAccount(accountId: string) {
@@ -1615,7 +1626,8 @@ export class AWordToSomeoneRoom extends DurableObject<Env> {
   }
 
   private cleanupTransientData(now: number) {
-    this.ctx.storage.sql.exec('DELETE FROM messages WHERE created_at < ?', now - MESSAGE_RETENTION_MS)
+    // Queued words are never dropped for age. A word waits until it is handed to someone,
+    // and leaves the queue only by delivery or by the queue limits.
     this.ctx.storage.sql.exec('DELETE FROM deliveries WHERE expires_at < ?', now)
     this.ctx.storage.sql.exec('DELETE FROM account_sessions WHERE expires_at < ?', now)
     this.ctx.storage.sql.exec('DELETE FROM post_activity WHERE created_at < ?', now - POST_ACTIVITY_WINDOW_MS)
@@ -2009,15 +2021,25 @@ export class AWordToSomeoneRoom extends DurableObject<Env> {
       return
     }
 
-    const recipientCapacity = this.activeRecipientCapacity(client.ip)
-
-    const recentPosts = sqlRows<{ count: number }>(
-      this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM post_activity WHERE created_at >= ?', now - POST_ACTIVITY_WINDOW_MS),
-    )[0]?.count ?? 0
-    // The reach bonus follows the likes, which now live on the account. An anonymous sender
-    // has none, and so gets the baseline reach.
+    // Reach no longer varies: neither the likes nor how busy the room is change how many
+    // people a word reaches. The likes are read here only to echo the sender's own total back.
     const accountLikes = postingAccountId ? Number(this.getAccount(postingAccountId)?.likes ?? 0) : 0
-    const targetDeliveries = this.deliveryTarget(Number(recentPosts), recipientCapacity, accountLikes)
+
+    // One sender may not fill the queue. The cap is per line, the same identity the ban
+    // system uses, so reconnecting or opening another tab does not reset it.
+    const queuedFromSender = Number(
+      sqlRows<{ count: number }>(
+        this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM messages WHERE sender_ip = ?', client.ip),
+      )[0]?.count ?? 0,
+    )
+    if (queuedFromSender >= MAX_QUEUED_WORDS_PER_SENDER) {
+      this.sendError(
+        ws,
+        'queue_limit_reached',
+        `待機中の言葉が${MAX_QUEUED_WORDS_PER_SENDER}件になりました。届いてから、次の言葉を送ってください。`,
+      )
+      return
+    }
 
     const queued = sqlRows<{ count: number }>(this.ctx.storage.sql.exec('SELECT COUNT(*) AS count FROM messages'))[0]?.count ?? 0
     if (Number(queued) >= MAX_PENDING_WORDS) {
@@ -2039,7 +2061,7 @@ export class AWordToSomeoneRoom extends DurableObject<Env> {
       // Stamped once, at post time. Recipients get a like button only when this is set,
       // and the like is credited here rather than to whatever the client claims later.
       sender_account_id: postingAccountId,
-      target_deliveries: targetDeliveries,
+      target_deliveries: MAX_DELIVERIES_PER_WORD,
       delivery_count: 0,
     }
     this.ctx.storage.sql.exec(
@@ -2059,68 +2081,59 @@ export class AWordToSomeoneRoom extends DurableObject<Env> {
     await this.distributeAvailableWords(now)
   }
 
-  private activeRecipientCapacity(senderKey: string) {
-    return new Set(
-      [...this.clients.values()]
-        .filter((client) => client.active && client.ip !== senderKey)
-        .map((client) => client.ip),
-    ).size
-  }
-
-  private deliveryTarget(recentPosts: number, recipientCapacity: number, likes: number) {
-    const capacity = Math.max(1, recipientCapacity)
-    let target = recentPosts === 0 ? 10 : recentPosts < Math.max(2, capacity) ? 6 : recentPosts < capacity * 2 ? 3 : 1
-    if (likes >= 15) target += 2
-    else if (likes >= 5) target += 1
-    return Math.min(MAX_DELIVERIES_PER_WORD, capacity, target)
+  // The pool is ordered by how long each person has waited, so the first candidate that is
+  // not the sender is the one who has waited longest. Without that ordering, a single word
+  // would always land on whoever connected first.
+  private pickRecipient(available: [AttachedWebSocket, ClientState][], word: MessageRow) {
+    return available.findIndex(
+      ([, client]) =>
+        client.ip !== word.sender_ip && !(word.sender_account_id && client.accountId === word.sender_account_id),
+    )
   }
 
   private async distributeAvailableWords(now = Date.now()) {
-    for (const word of this.getMessages()) {
-      let deliveredCount = Number(word.delivery_count)
-      const currentTarget = Number(word.target_deliveries)
-      const reachableTarget = Math.max(deliveredCount, Math.min(currentTarget, Math.max(1, this.activeRecipientCapacity(word.sender_ip))))
-      if (reachableTarget !== currentTarget) {
-        this.ctx.storage.sql.exec('UPDATE messages SET target_deliveries = ? WHERE id = ?', reachableTarget, word.id)
-      }
+    // Everyone who can take a word right now, longest wait first. The pool is built once:
+    // with a queue this large, rescanning every client per queued word would cost far more
+    // than the deliveries themselves.
+    const available = [...this.clients]
+      .filter(([, client]) => client.active && now - client.lastReceivedAt >= RECEIVE_COOLDOWN_MS)
+      .sort((left, right) => left[1].lastReceivedAt - right[1].lastReceivedAt)
 
-      if (deliveredCount >= reachableTarget) {
+    // Only as many words as there are people to hand them to are read out of the queue.
+    for (const word of available.length ? this.getMessages(available.length) : []) {
+      // A word that has already been handed over is finished, whatever else happens.
+      if (Number(word.delivery_count) >= MAX_DELIVERIES_PER_WORD) {
         this.ctx.storage.sql.exec('DELETE FROM messages WHERE id = ?', word.id)
         continue
       }
 
-      for (const [ws, client] of this.clients) {
-        if (!client.active) continue
-        if (client.ip === word.sender_ip) continue
-        if (word.sender_account_id && client.accountId === word.sender_account_id) continue
-        if (now - client.lastReceivedAt < RECEIVE_COOLDOWN_MS) continue
-        if (deliveredCount >= reachableTarget) break
+      const index = this.pickRecipient(available, word)
+      // Only the sender is left in the pool. This word waits for somebody else.
+      if (index === -1) continue
 
-        deliveredCount += 1
-        client.lastReceivedAt = now
-        this.saveClient(ws as AttachedWebSocket, client)
-        this.ctx.storage.sql.exec('UPDATE messages SET delivery_count = ? WHERE id = ?', deliveredCount, word.id)
-        // The receipt is what makes a later like verifiable, so it is recorded server-side
-        // with the sender taken from the message, never from anything the client sends.
-        this.ctx.storage.sql.exec(
-          'INSERT INTO deliveries (word_id, recipient_key, sender_ip, sender_account_id, expires_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(word_id, recipient_key) DO NOTHING',
-          word.id,
-          this.identityKey(client),
-          word.sender_ip,
-          word.sender_account_id,
-          now + FEEDBACK_WINDOW_MS,
-        )
-        this.send(ws, {
-          type: 'word',
-          word: this.publicWord({ ...word, delivery_count: deliveredCount }),
-          serverTime: now,
-          activeListeners: this.countActiveListeners(),
-        })
-      }
-
-      if (deliveredCount >= reachableTarget) {
-        this.ctx.storage.sql.exec('DELETE FROM messages WHERE id = ?', word.id)
-      }
+      const [ws, client] = available[index]
+      available.splice(index, 1)
+      client.lastReceivedAt = now
+      this.saveClient(ws, client)
+      // The receipt is what makes a later like verifiable, so it is recorded server-side
+      // with the sender taken from the message, never from anything the client sends.
+      this.ctx.storage.sql.exec(
+        'INSERT INTO deliveries (word_id, recipient_key, sender_ip, sender_account_id, expires_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(word_id, recipient_key) DO NOTHING',
+        word.id,
+        this.identityKey(client),
+        word.sender_ip,
+        word.sender_account_id,
+        now + FEEDBACK_WINDOW_MS,
+      )
+      this.send(ws, {
+        type: 'word',
+        word: this.publicWord({ ...word, delivery_count: MAX_DELIVERIES_PER_WORD }),
+        serverTime: now,
+        activeListeners: this.countActiveListeners(),
+      })
+      // Delivered to its one person, so the text is gone from storage immediately.
+      this.ctx.storage.sql.exec('DELETE FROM messages WHERE id = ?', word.id)
+      if (!available.length) break
     }
 
     await this.scheduleNextDistribution(now)
@@ -2128,17 +2141,18 @@ export class AWordToSomeoneRoom extends DurableObject<Env> {
   }
 
   private async scheduleNextDistribution(now: number) {
+    // Every queued word waits on the same people, so only the moment the first of them comes
+    // off cooldown matters. Whether anything is queued at all is the only thing storage is
+    // asked, which keeps this independent of how long the queue is.
+    if (!sqlRows<{ present: number }>(this.ctx.storage.sql.exec('SELECT EXISTS(SELECT 1 FROM messages) AS present'))[0]?.present) return
+
     let nextDeliveryAt: number | null = null
 
-    for (const word of this.getMessages()) {
-      if (Number(word.delivery_count) >= Number(word.target_deliveries)) continue
-
-      for (const client of this.clients.values()) {
-        if (!client.active || client.ip === word.sender_ip) continue
-        const availableAt = client.lastReceivedAt + RECEIVE_COOLDOWN_MS
-        if (availableAt <= now) continue
-        nextDeliveryAt = nextDeliveryAt === null ? availableAt : Math.min(nextDeliveryAt, availableAt)
-      }
+    for (const client of this.clients.values()) {
+      if (!client.active) continue
+      const availableAt = client.lastReceivedAt + RECEIVE_COOLDOWN_MS
+      if (availableAt <= now) continue
+      nextDeliveryAt = nextDeliveryAt === null ? availableAt : Math.min(nextDeliveryAt, availableAt)
     }
 
     if (nextDeliveryAt !== null) {
@@ -2280,7 +2294,7 @@ export class AWordToSomeoneRoom extends DurableObject<Env> {
       maxDeliveriesPerWord: MAX_DELIVERIES_PER_WORD,
       receiveCooldownMs: RECEIVE_COOLDOWN_MS,
       activeListeners: this.countActiveListeners(),
-      wordsWaiting: this.getMessages().length,
+      wordsWaiting: this.countMessages(),
     }
 
     for (const ws of this.clients.keys()) {

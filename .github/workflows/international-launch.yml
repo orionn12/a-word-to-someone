@@ -1,0 +1,47 @@
+name: International launch
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Preview, publish a due post, or sample public health
+        type: choice
+        options: [preview, publish, health]
+        default: preview
+  schedule:
+    - cron: '17 * * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: international-launch
+  cancel-in-progress: false
+
+jobs:
+  launch:
+    if: github.event_name == 'workflow_dispatch' || vars.LAUNCH_AUTOMATION_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Test posting safeguards without external requests
+        run: node --test scripts/launch.test.mjs
+      - name: Run campaign
+        env:
+          LAUNCH_ACTION: ${{ inputs.action || 'publish' }}
+          LAUNCH_START_AT: ${{ vars.LAUNCH_START_AT }}
+          BSKY_IDENTIFIER: ${{ secrets.BSKY_IDENTIFIER }}
+          BSKY_APP_PASSWORD: ${{ secrets.BSKY_APP_PASSWORD }}
+        run: node scripts/launch.mjs "$LAUNCH_ACTION"
+      - name: Keep posting receipts and aggregate health samples
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: international-launch-${{ github.run_id }}
+          path: marketing/results.local/
+          if-no-files-found: ignore
+          retention-days: 30

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>初回登録 — A Word to Someone</title>
+<style>
+body{font:16px/1.85 system-ui,sans-serif;background:#f6f5f1;color:#222;margin:0}main{max-width:900px;margin:auto;padding:42px 24px 80px}h1{font-size:29px;line-height:1.4}h2{font-size:22px;margin-top:0}section{background:white;border:1px solid #e2e0d9;border-radius:14px;padding:26px;margin-top:22px}a{color:#155c9b}button,.button{display:inline-block;border:0;border-radius:7px;padding:10px 16px;background:#173e45;color:white;text-decoration:none;font:inherit;cursor:pointer;margin:5px 8px 5px 0}textarea{width:100%;box-sizing:border-box;min-height:130px;font:14px/1.6 system-ui;padding:12px;border:1px solid #ccc;border-radius:7px}code{background:#eee;padding:2px 5px;overflow-wrap:anywhere}li{margin:8px 0}.muted{color:#666;font-size:14px}.badge{color:#386c4b;font-size:14px;font-weight:600}details{margin-top:16px}summary{cursor:pointer}img{max-width:100%;border-radius:9px}.status{min-height:1.5em;color:#386c4b}strong{font-weight:700}
+</style>
+<main>
+<p class="badge">海外を先に公開 / 登録と本人認証の手順</p>
+<h1>初回だけ、ここをお願いします。</h1>
+<p>Product Hunt・Reddit・Hacker Newsの登録、Xの投稿連携を先に進めます。個人devは国内公開の準備用です。<strong>まず登録までで大丈夫です。HN以外の原稿・画像は準備してあります。</strong></p>
+<p class="muted">START-HERE.cmdから開いたこのChromeで作業すると、Product Huntと個人devのログイン後の入力をCodexが引き継げます。パスワードや確認コードは各サービスの画面に直接入力してください。このページに入力する欄はありません。ログイン情報はこのPCの専用プロファイルに保存されます。通常のChromeとは別です。</p>
+
+<section id="producthunt"><h2>1. Product Hunt — 個人アカウントを作る</h2>
+<ol><li>下のボタンからProduct Huntを開き、<strong>Sign in / Sign up</strong>で登録します。会社やアプリ名のアカウントではなく、<strong>制作者個人のアカウント</strong>にしてください。</li>
+<li>ログイン認証を済ませ、画面で求められるプロフィールを埋めます。</li>
+<li>通常は登録後1週間で投稿可能になります。急ぐ場合だけ、公式が案内する<a href="https://www.producthunt.com/newsletters" target="_blank" rel="noreferrer">ニュースレター購読</a>による早期アクセスを選べます。購読は任意です。</li></ol>
+<a class="button" href="https://www.producthunt.com/" target="_blank" rel="noreferrer">Product Huntを開く</a>
+<p><strong>ここで引き継ぎ：</strong>「Product Hunt登録済み」と伝えてください。投稿権限があるかを確認し、紹介文・画像の入力と掲載準備を進めます。ログイン後のフォームはまだ未検証なので、操作制限があれば必要な箇所だけお伝えします。</p>
+<p class="muted"><a href="https://help.producthunt.com/en/articles/481909-how-can-i-get-access-to-post" target="_blank" rel="noreferrer">公式：投稿権限・待ち時間・早期アクセス</a></p>
+</section>
+
+<section id="reddit"><h2>2. Reddit — アカウントを作る</h2>
+<ol><li>Redditを開き、<strong>Log In → Sign Up</strong>で登録します。Google・Apple・メールなど、画面にある方法を使えます。</li><li>メール認証などを完了し、ユーザー名を決めます。今後も同じアカウントを使います。</li></ol>
+<a class="button" href="https://www.reddit.com/" target="_blank" rel="noreferrer">Redditを開く</a>
+<p><strong>ここで引き継ぎ：</strong>「Reddit登録済み・ユーザー名」を伝えてください。新規アカウントでの投稿条件を確認します。今回はr/SideProjectを初回候補とし、r/InternetIsBeautifulへは自動投稿しません。</p>
+<details><summary>初回投稿時だけ本人操作が残ります</summary>
+<p>API利用は承認制なので、未承認の現状では初回の送信を本人操作にします。下記の原稿を用意済みです。投稿可能な状態になってから、<a href="https://www.reddit.com/r/SideProject/submit" target="_blank" rel="noreferrer">投稿画面</a>でTextを選び、タイトル・本文を貼り、必要なフレアを選んで投稿します。受付できない場合は表示された理由を教えてください。年齢やカルマの数値は推測で指定しません。</p>
+<label for="reddit-title">タイトル</label><textarea id="reddit-title" readonly style="min-height:65px">One word from you, to one stranger somewhere in the world</textarea><button data-copy="reddit-title">タイトルをコピー</button>
+<label for="reddit-body">本文</label><textarea id="reddit-body" readonly>I made A Word to Someone, a small app for sending and receiving messages, where each message goes to a single person. No account is needed to send or receive.
+
+It lets you stay loosely connected with people around the world. Automatic filters and user reports help address harmful messages.
+
+Try it if you like. I'd love to hear what you think.
+
+https://a-word-to-someone.studio-orionn.com/</textarea><button data-copy="reddit-body">本文をコピー</button>
+<p>投稿後はURLを伝えてください。今後のAPI申請用説明・連携実装はCodexが担当します。本人情報や申請確認が必要になった箇所だけ追加でお願いします。</p></details>
+<p class="muted"><a href="https://support.reddithelp.com/hc/en-us/articles/360060420092-How-do-I-sign-up-for-a-Reddit-account" target="_blank" rel="noreferrer">公式：アカウント作成</a> / <a href="https://support.reddithelp.com/hc/en-us/articles/42728983564564-Responsible-Builder-Policy" target="_blank" rel="noreferrer">API利用条件</a></p>
+</section>
+
+<section id="hn"><h2>3. Hacker News — 登録・文章・投稿は本人で</h2>
+<ol><li>下のログイン画面の<strong>Create Account</strong>でユーザー名とパスワードを設定します。</li><li>作品を公開するとき、タイトルと紹介内容を<strong>自分の英語で</strong>書きます。タイトル先頭の決まった形式は<code>Show HN:</code>です。AIによる作成・翻訳・編集文は使いません。</li><li><a href="https://news.ycombinator.com/submit" target="_blank" rel="noreferrer">submit</a>からタイトルと作品URLを入力して投稿します。紹介の補足は投稿後のコメントへ。寄せられた質問にも本人が答えます。</li></ol>
+<a class="button" href="https://news.ycombinator.com/login" target="_blank" rel="noreferrer">Hacker Newsの登録画面</a>
+<p>作品URL：<code>https://a-word-to-someone.studio-orionn.com/</code></p>
+<p>投稿後のURLを伝えてください。Codexは作品の技術的事実の確認や記録を担当します。英語で本人対応できる日に実施する枠として、他媒体の公開を先に進めても構いません。</p>
+<p class="muted">本人作業が残る理由：<a href="https://news.ycombinator.com/newsguidelines.html" target="_blank" rel="noreferrer">HN公式ガイドライン</a>はAI生成・編集文の投稿を禁止しています。</p>
+</section>
+
+<section id="x"><h2>4. X — 初回だけ投稿連携を設定する</h2>
+<p>既存のXアカウントを使います。接続後の英語告知はCodexがAPIで投稿できます。ブラウザの投稿ボタンをスクリプトで操作する方法は使いません。</p>
+<ol><li><a href="https://console.x.com/" target="_blank" rel="noreferrer">X Developer Console</a>に既存アカウントでログイン。利用登録が表示された場合は本人情報と利用目的を入力します。用途は「自分のWebアプリの公開告知を自分のアカウントへ投稿する」です。</li>
+<li><strong>Create App</strong>からアプリを作り、OAuth 2.0を有効にします。このPCの認証補助ツール用に種類を<strong>Native App（Public client）</strong>に設定します。投稿権限の選択がある場合は<strong>Read and write</strong>を選びます。</li>
+<li>Callback / Redirect URIには下の値を完全一致で登録。Website欄には作品URLを指定します。</li></ol>
+<textarea id="x-callback" readonly style="min-height:65px">http://127.0.0.1:9431/callback</textarea><button data-copy="x-callback">Callbackをコピー</button>
+<ol start="4"><li>表示された<strong>OAuth 2.0 Client ID</strong>を、このフォルダの<code>x-client-id.txt</code>へ貼って保存します。Client IDは公開値です。API Key、Client Secret、Bearer Tokenを貼る場所ではありません。</li>
+<li>このフォルダの<strong>CONNECT-X.cmd</strong>をダブルクリック。Xの認可画面で対象アカウントと権限を確認して<strong>Authorize app</strong>を押します。「Xの接続が完了しました」と表示されれば終了です。</li>
+<li>API課金画面で利用料金を確認し、必要なクレジットと支出上限を本人が設定します。自動チャージは不要です。2026-09-18確認時、URL付き投稿のAPI料金は1本0.20ドルです。</li></ol>
+<p><strong>ここで引き継ぎ：</strong>「X接続済み」と伝えてください。トークン取得・保存・期限更新はツール側で処理します。トークンをチャットへ貼る必要はありません。認可だけでは投稿しません。予約実行はまだ有効にしていません。</p>
+<p class="muted"><a href="https://docs.x.com/fundamentals/developer-apps" target="_blank" rel="noreferrer">公式：アプリ設定</a> / <a href="https://docs.x.com/x-api/getting-started/pricing" target="_blank" rel="noreferrer">料金</a></p>
+</section>
+
+<section id="kojin"><h2>5. 個人dev — 国内公開用に登録しておく</h2>
+<ol><li>下のボタンを開き、<strong>Google・Twitter・GitHubのいずれか</strong>でログイン／会員登録します。</li><li>外部アカウントの認証と、必要なプロフィール入力を済ませます。</li></ol>
+<a class="button" href="https://kojin.dev/login" target="_blank" rel="noreferrer">個人devに登録</a>
+<p><strong>ここで引き継ぎ：</strong>「個人dev登録済み」と伝えてください。日本語の掲載原稿も準備済みです。アプリ情報の入力はログイン後のフォームを確認してCodexが進めます。国内の掲載は海外の公開後です。</p>
+</section>
+
+<section><h2>登録後の連絡</h2><p>できたサイトから、<strong>「Product Hunt登録済み、Redditは○○、X接続済み」</strong>のように伝えてください。全部揃うまで待つ必要はありません。Product Huntと個人devを引き継ぐときは、このChromeを開いたままにしておいてください。</p><p>原稿作成、英訳、画像、ファイル選択などを最初から手作業でやり直す必要はありません。登録後の実画面で追加の本人認証や操作制限が見つかったときだけ、残る作業をお伝えします。</p><p class="muted">準備済み：英語原稿・国内用原稿・画像・X認証補助・X API投稿。未実施：外部掲載、実投稿、予約の有効化、ログイン後の掲載フォームの動作確認。確認日：2026-09-18。</p></section>
+<p id="copy-status" class="status" role="status"></p>
+</main>
+<script>
+for(const button of document.querySelectorAll('[data-copy]')) button.addEventListener('click',async()=>{
+const input=document.getElementById(button.dataset.copy);input.focus();input.select();
+try{await navigator.clipboard.writeText(input.value);button.textContent='コピーしました';}catch{button.textContent='選択しました。Ctrl+Cでコピー';}
+});
+</script>
+</html>

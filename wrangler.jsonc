@@ -19,6 +19,9 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": true
   },
+  "vars": {
+    "GOOGLE_CLIENT_ID": "775285026025-k5c6fbtcfr19h15id43gt2o6cb5g2edr.apps.googleusercontent.com"
+  },
   "durable_objects": {
     "bindings": [
       {

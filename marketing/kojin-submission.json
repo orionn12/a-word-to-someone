@@ -1,0 +1,10 @@
+{
+  "name": "A Word to Someone",
+  "url": "https://a-word-to-someone.studio-orionn.com/",
+  "shortDescription": "短い言葉が、知らない誰かに届くWebアプリ",
+  "description": "一つの短い言葉が、一人の受信者だけに届く公開型のWebアプリです。送信・受信にアカウントは不要。国・地域のラベルとともに、他の利用者の言葉が届きます。本文は配信後にサーバーから削除します。受け取れる人がいないときは、届くまで時間制限なく待機します。ハートを受け取る場合だけGoogleログインが必要です。私的な連絡手段ではないため、個人情報や秘密の情報は送らないでください。ブラウザからそのまま利用できます。",
+  "suggestedTags": ["Webアプリ", "コミュニケーション", "個人開発"],
+  "image": "public/ogp.png",
+  "publishAfter": "international launch",
+  "status": "prepared; authenticated form fields not yet inspected"
+}

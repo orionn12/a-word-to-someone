@@ -4,8 +4,11 @@ import { randomUUID } from 'node:crypto'
 import { WebSocketServer } from 'ws'
 
 const PORT = Number(process.env.PORT ?? 4173)
-const MAX_PENDING_WORDS = 20
-const MAX_DELIVERIES_PER_WORD = 10
+const MAX_PENDING_WORDS = 1_000
+// How many undelivered words one sender may hold in the queue at once.
+const MAX_QUEUED_WORDS_PER_SENDER = 30
+// One word reaches exactly one person. This is the whole delivery rule.
+const MAX_DELIVERIES_PER_WORD = 1
 const RECEIVE_COOLDOWN_MS = 30_000
 const FEEDBACK_WINDOW_MS = 24 * 60 * 60 * 1000
 const POST_ACTIVITY_WINDOW_MS = 5 * 60 * 1000
@@ -227,6 +230,7 @@ app.get('/health', (_req, res) => {
     activeListeners: countActiveListeners(),
     words: words.length,
     maxPendingWords: MAX_PENDING_WORDS,
+    maxQueuedWordsPerSender: MAX_QUEUED_WORDS_PER_SENDER,
     maxDeliveriesPerWord: MAX_DELIVERIES_PER_WORD,
     receiveCooldownSeconds: RECEIVE_COOLDOWN_MS / 1000,
   })
@@ -472,34 +476,46 @@ function identityKey(client) {
   return client.accountId ? `a:${client.accountId}` : `v:${client.ip}`
 }
 
-function deliveryTarget(recentPosts, eligibleListeners, likes) {
-  let target = recentPosts === 0 ? 10 : recentPosts < Math.max(2, eligibleListeners) ? 6 : recentPosts < eligibleListeners * 2 ? 3 : 1
-  if (likes >= 15) target += 2
-  else if (likes >= 5) target += 1
-  return Math.min(MAX_DELIVERIES_PER_WORD, target)
+// The pool is ordered by how long each person has waited, so the first candidate that is
+// not the sender is the one who has waited longest. Without that ordering, a single word
+// would always land on whoever connected first.
+function pickRecipient(available, word) {
+  return available.findIndex(
+    ([, client]) =>
+      client.ip !== word.senderIp && !(word.senderAccountId && client.accountId === word.senderAccountId),
+  )
 }
 
 function distributeAvailableWords() {
   const now = Date.now()
-  for (const word of [...words]) {
-    for (const [ws, client] of clients) {
-      const recipientKey = identityKey(client)
-      if (!client.active || client.ip === word.senderIp || word.deliveredTo.has(recipientKey)) continue
-      if (word.senderAccountId && client.accountId === word.senderAccountId) continue
-      if (now - client.lastReceivedAt < RECEIVE_COOLDOWN_MS || word.deliveredTo.size >= word.targetDeliveries) continue
+  // Everyone who can take a word right now, longest wait first. Built once, because the
+  // queue can hold far more words than there are people to hand them to.
+  const available = [...clients]
+    .filter(([, client]) => client.active && now - client.lastReceivedAt >= RECEIVE_COOLDOWN_MS)
+    .sort((left, right) => left[1].lastReceivedAt - right[1].lastReceivedAt)
 
-      word.deliveredTo.add(recipientKey)
-      client.lastReceivedAt = now
-      deliveries.set(`${word.id}:${recipientKey}`, {
-        senderIp: word.senderIp,
-        senderAccountId: word.senderAccountId || '',
-        expiresAt: now + FEEDBACK_WINDOW_MS,
-        action: null,
-      })
-      send(ws, { type: 'word', word: publicWord(word), activeListeners: countActiveListeners() })
-    }
+  for (const word of words) {
+    if (!available.length) break
+    if (word.deliveredTo.size >= MAX_DELIVERIES_PER_WORD) continue
+
+    const index = pickRecipient(available, word)
+    // Only the sender is left in the pool. This word waits for somebody else.
+    if (index === -1) continue
+
+    const [ws, client] = available[index]
+    available.splice(index, 1)
+    const recipientKey = identityKey(client)
+    word.deliveredTo.add(recipientKey)
+    client.lastReceivedAt = now
+    deliveries.set(`${word.id}:${recipientKey}`, {
+      senderIp: word.senderIp,
+      senderAccountId: word.senderAccountId || '',
+      expiresAt: now + FEEDBACK_WINDOW_MS,
+      action: null,
+    })
+    send(ws, { type: 'word', word: publicWord(word), activeListeners: countActiveListeners() })
   }
-  words = words.filter((word) => word.deliveredTo.size < word.targetDeliveries)
+  words = words.filter((word) => word.deliveredTo.size < MAX_DELIVERIES_PER_WORD)
   broadcastStats()
 }
 
@@ -656,9 +672,11 @@ wss.on('connection', (ws, req) => {
       sendError(ws, safetyBlock.code, safetyBlock.message)
       return
     }
-    const eligible = [...clients.values()].filter((candidate) => candidate.active && candidate.ip !== client.ip && now - candidate.lastReceivedAt >= RECEIVE_COOLDOWN_MS)
-    if (!eligible.length) {
-      sendError(ws, 'no_active_listeners', 'いまは受け取れる人がいません。')
+    // A word with nobody free to take it is queued, not refused. With one recipient per word
+    // everyone online is often still inside the receive cooldown, and Cloudflare queues it too.
+    // One sender may not fill the queue, however many words are waiting overall.
+    if (words.filter((word) => word.senderIp === client.ip).length >= MAX_QUEUED_WORDS_PER_SENDER) {
+      sendError(ws, 'queue_limit_reached', `待機中の言葉が${MAX_QUEUED_WORDS_PER_SENDER}件になりました。届いてから、次の言葉を送ってください。`)
       return
     }
     recordPostRate(client.ip, now)
@@ -670,7 +688,7 @@ wss.on('connection', (ws, req) => {
       createdAt: now,
       senderIp: client.ip,
       senderAccountId: client.accountId || '',
-      targetDeliveries: deliveryTarget(postActivity.length, eligible.length, accountLikes),
+      targetDeliveries: MAX_DELIVERIES_PER_WORD,
       deliveredTo: new Set(),
     }].slice(-MAX_PENDING_WORDS)
     postActivity.push(now)

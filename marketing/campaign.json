@@ -1,0 +1,29 @@
+{
+  "id": "international-launch-01",
+  "language": "en",
+  "site": "https://a-word-to-someone.studio-orionn.com/",
+  "title": "A Word to Someone",
+  "description": "Send a few words to someone you don't know. No account needed to send or receive.",
+  "posts": [
+    {
+      "id": "introduce",
+      "offsetHours": 0,
+      "text": "A few words. Someone out there.\n\nI made A Word to Someone: a small public space where short messages reach strangers. No account needed to send or receive.\n\nTry leaving a few words for someone you don't know."
+    },
+    {
+      "id": "small-moment",
+      "offsetHours": 48,
+      "text": "What would you say to someone you'll never meet?\n\nA Word to Someone lets you send a short message into a shared public space. Someone else may receive it.\n\nIt's a small experiment in connecting strangers through a few words."
+    },
+    {
+      "id": "how-it-works",
+      "offsetHours": 120,
+      "text": "One message. One recipient.\n\nA Word to Someone removes each message from the server after delivery. If nobody can receive it yet, it waits until someone can, with no time-based expiry.\n\nIt's a public space, so don't share private information."
+    },
+    {
+      "id": "feedback",
+      "offsetHours": 216,
+      "text": "I've been building a tiny place for words to travel between strangers: A Word to Someone.\n\nYou can send and receive without an account. If you try it, I'd love to know whether the first visit makes sense. There's a Message to the creator button in the app."
+    }
+  ]
+}
